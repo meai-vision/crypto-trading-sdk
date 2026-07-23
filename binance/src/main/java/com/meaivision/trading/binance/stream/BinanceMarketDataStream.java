@@ -4,11 +4,14 @@ import com.binance.connector.client.WebSocketStreamClient;
 import com.binance.connector.client.impl.WebSocketStreamClientImpl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.stream.BookTickerEvent;
+import com.meaivision.trading.base.stream.DepthUpdateEvent;
 import com.meaivision.trading.base.stream.MarketDataStream;
+import com.meaivision.trading.base.stream.OrderBookDepthEvent;
 import com.meaivision.trading.base.stream.StreamException;
 import com.meaivision.trading.base.stream.StreamSubscription;
 import com.meaivision.trading.base.stream.TradeEvent;
 import com.meaivision.trading.base.util.JsonUtils;
+import java.util.Set;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 
@@ -97,6 +100,77 @@ public class BinanceMarketDataStream implements MarketDataStream {
     return new BinanceStreamSubscription(id, streamClient);
   }
 
+  private static final Set<Integer> VALID_DEPTH_LEVELS = Set.of(5, 10, 20);
+  private static final Set<Integer> VALID_DEPTH_SPEEDS_MS = Set.of(100, 1000);
+
+  @Override
+  public StreamSubscription subscribeDepth(
+      String symbol, int levels, int speedMs, Consumer<OrderBookDepthEvent> handler) {
+    if (!VALID_DEPTH_LEVELS.contains(levels)) {
+      throw new StreamException("Invalid depth levels " + levels + " -- Binance supports 5, 10, 20");
+    }
+    if (!VALID_DEPTH_SPEEDS_MS.contains(speedMs)) {
+      throw new StreamException("Invalid depth speedMs " + speedMs + " -- Binance supports 100, 1000");
+    }
+    String lower = symbol.toLowerCase();
+    int id =
+        streamClient.partialDepthStream(
+            lower,
+            levels,
+            speedMs,
+            data -> {
+              try {
+                handler.accept(parseDepth(lower, data));
+              } catch (Throwable t) {
+                log.error("depth handler failed for {}", lower, t);
+              }
+            });
+    log.info(
+        "Subscribed to partialDepth stream symbol={} levels={} speedMs={} id={}",
+        lower, levels, speedMs, id);
+    return new BinanceStreamSubscription(id, streamClient);
+  }
+
+  @Override
+  public StreamSubscription subscribeDepthDiff(
+      String symbol, int speedMs, Consumer<DepthUpdateEvent> handler) {
+    if (!VALID_DEPTH_SPEEDS_MS.contains(speedMs)) {
+      throw new StreamException("Invalid depth speedMs " + speedMs + " -- Binance supports 100, 1000");
+    }
+    String lower = symbol.toLowerCase();
+    int id =
+        streamClient.diffDepthStream(
+            lower,
+            speedMs,
+            data -> {
+              try {
+                handler.accept(parseDepthUpdate(lower, data));
+              } catch (Throwable t) {
+                log.error("depthDiff handler failed for {}", lower, t);
+              }
+            });
+    log.info("Subscribed to diffDepth stream symbol={} speedMs={} id={}", lower, speedMs, id);
+    return new BinanceStreamSubscription(id, streamClient);
+  }
+
+  private static DepthUpdateEvent parseDepthUpdate(String symbol, String raw) {
+    // {"e":"depthUpdate","E":..,"s":"BTCUSDT","U":..,"u":..,"b":[["p","q"],...],"a":[["p","q"],...]}
+    JsonNode n = JsonUtils.convertToJsonTree(raw);
+    JsonNode bidsNode = n.path("b");
+    JsonNode asksNode = n.path("a");
+    return DepthUpdateEvent.builder()
+        .eventTimeMs(n.path("E").asLong())
+        .receivedNanos(System.nanoTime())
+        .symbol(symbol)
+        .firstUpdateId(n.path("U").asLong())
+        .finalUpdateId(n.path("u").asLong())
+        .bidPrices(parseLevelPrices(bidsNode))
+        .bidQuantities(parseLevelQuantities(bidsNode))
+        .askPrices(parseLevelPrices(asksNode))
+        .askQuantities(parseLevelQuantities(asksNode))
+        .build();
+  }
+
   @Override
   public void close() {
     streamClient.closeAllConnections();
@@ -144,6 +218,40 @@ public class BinanceMarketDataStream implements MarketDataStream {
         .bestAsk(parseDouble(n.path("a").asText()))
         .bestAskQty(parseDouble(n.path("A").asText()))
         .build();
+  }
+
+  private static OrderBookDepthEvent parseDepth(String symbol, String raw) {
+    // {"lastUpdateId":..,"bids":[["p","q"],...],"asks":[["p","q"],...]}  (no symbol/event time in
+    // the payload itself on the combined-stream-free raw partial-depth stream)
+    JsonNode n = JsonUtils.convertToJsonTree(raw);
+    JsonNode bidsNode = n.path("bids");
+    JsonNode asksNode = n.path("asks");
+    return OrderBookDepthEvent.builder()
+        .eventTimeMs(System.currentTimeMillis())
+        .receivedNanos(System.nanoTime())
+        .symbol(symbol)
+        .lastUpdateId(n.path("lastUpdateId").asLong())
+        .bidPrices(parseLevelPrices(bidsNode))
+        .bidQuantities(parseLevelQuantities(bidsNode))
+        .askPrices(parseLevelPrices(asksNode))
+        .askQuantities(parseLevelQuantities(asksNode))
+        .build();
+  }
+
+  private static double[] parseLevelPrices(JsonNode levels) {
+    double[] out = new double[levels.size()];
+    for (int i = 0; i < levels.size(); i++) {
+      out[i] = parseDouble(levels.get(i).get(0).asText());
+    }
+    return out;
+  }
+
+  private static double[] parseLevelQuantities(JsonNode levels) {
+    double[] out = new double[levels.size()];
+    for (int i = 0; i < levels.size(); i++) {
+      out[i] = parseDouble(levels.get(i).get(1).asText());
+    }
+    return out;
   }
 
   private static double parseDouble(String s) {
