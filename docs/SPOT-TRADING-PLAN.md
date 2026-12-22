@@ -130,6 +130,10 @@ Not covered, and left to stage 3: a take or a stop actually triggering and filli
 
 **Stage 3 - first real consumer.** A program runs on testnet for several days on stage 2. What it finds is fixed here before anything is copied to seven more adapters.
 
+State (TREX-4): the program is the `soak` module (not published). It passes its scenarios on the simulator, and its read-only mode runs against the testnet. **The days-long run with orders has not been made yet.** Each cycle buys (at once, or on a dip or a rise), puts a take and a stop close to the entry, waits, sells what is left, and checks against the exchange's records that nothing stayed open or unsold and that every fill arrived as an event.
+
+Found while writing it: the contract has no current price, so a program needs its own source to size an order or set a trigger (`PriceSource` in `soak`). Open question: should `Instruments` offer the last price, or does this stay with market data?
+
 **Stages 4-10 - one exchange each**, same checklist:
 
 1. instruments and time;
