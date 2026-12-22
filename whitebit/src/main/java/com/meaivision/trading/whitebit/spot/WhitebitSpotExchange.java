@@ -62,7 +62,7 @@ public final class WhitebitSpotExchange implements SpotExchange {
     WhitebitApi api = new WhitebitApi(transport(endpoints, credentials, errors));
     this.instruments = new WhitebitInstruments(api, Clock.systemUTC());
     this.clockKeeper = new ClockKeeper(clock, instruments::serverTime, scheduler);
-    this.orders = new WhitebitOrders(api, new ReadBack(pause));
+    this.orders = new WhitebitOrders(api, instruments, new ReadBack(pause));
     this.account = new WhitebitAccount(api, clock);
     this.events =
         new WhitebitOrderEvents(

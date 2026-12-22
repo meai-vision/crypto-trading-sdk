@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * Bitget's protocol, as far as it could be read, in front of the simulated exchange. It shows that
@@ -205,10 +206,10 @@ final class FakeBitget implements AutoCloseable {
       case "GET /api/v2/public/time" ->
           Map.of("serverTime", Long.toString(System.currentTimeMillis()));
       case "GET /api/v2/spot/public/symbols" -> symbols(query.get("symbol"));
-      case "GET /api/v2/spot/account/assets" -> assets(query.get("coin"));
+      case "GET /api/v2/spot/account/assets" -> assets();
       case "GET /api/v2/spot/trade/orderInfo" -> List.of(describe(find(query)));
       case "GET /api/v2/spot/trade/unfilled-orders" ->
-          market.orders().open(BTC).stream().map(this::describe).toList();
+          market.orders().open().stream().map(this::describe).toList();
       case "GET /api/v2/spot/trade/fills" -> fills(query);
       case "POST /api/v2/spot/trade/place-order" ->
           place(JsonUtils.convertToJsonTree(request.body()));
@@ -234,18 +235,17 @@ final class FakeBitget implements AutoCloseable {
             "status", "online"));
   }
 
-  private Object assets(String coin) {
-    var balance = market.account().balance(coin);
-    return List.of(
-        Map.of(
-            "coin",
-            coin,
-            "available",
-            balance.free().toPlainString(),
-            "frozen",
-            balance.locked().toPlainString(),
-            "locked",
-            "0"));
+  private Object assets() {
+    return Stream.of("BTC", "USDT")
+        .map(market.account()::balance)
+        .map(
+            balance ->
+                Map.of(
+                    "coin", balance.asset(),
+                    "available", balance.free().toPlainString(),
+                    "frozen", balance.locked().toPlainString(),
+                    "locked", "0"))
+        .toList();
   }
 
   private Order find(Map<String, String> query) {

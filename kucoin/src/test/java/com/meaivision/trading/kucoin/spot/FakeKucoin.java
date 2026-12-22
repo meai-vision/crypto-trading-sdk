@@ -34,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /**
  * KuCoin's protocol, as its documentation describes it, in front of the simulated exchange. It
@@ -256,7 +257,8 @@ final class FakeKucoin implements AutoCloseable {
     }
     return switch (call) {
       case "GET /api/v1/timestamp" -> System.currentTimeMillis();
-      case "GET /api/v1/accounts" -> accounts(query.get("currency"));
+      case "GET /api/v1/accounts" -> accounts();
+      case "GET /api/v1/hf/orders/active/symbols" -> activeSymbols();
       case "GET /api/v1/hf/orders/active" ->
           market.orders().open(BTC).stream().map(this::describe).toList();
       case "GET /api/v1/hf/fills" -> fills(query);
@@ -296,18 +298,26 @@ final class FakeKucoin implements AutoCloseable {
         "enableTrading", true);
   }
 
-  private Object accounts(String currency) {
-    var balance = market.account().balance(currency);
-    return List.of(
-        Map.of(
-            "currency",
-            currency,
-            "type",
-            "trade",
-            "available",
-            balance.free().toPlainString(),
-            "holds",
-            balance.locked().toPlainString()));
+  private Object activeSymbols() {
+    List<String> symbols =
+        market.orders().open().stream()
+            .map(order -> order.instrument().base() + "-" + order.instrument().quote())
+            .distinct()
+            .toList();
+    return Map.of("symbols", symbols);
+  }
+
+  private Object accounts() {
+    return Stream.of("BTC", "USDT")
+        .map(market.account()::balance)
+        .map(
+            balance ->
+                Map.of(
+                    "currency", balance.asset(),
+                    "type", "trade",
+                    "available", balance.free().toPlainString(),
+                    "holds", balance.locked().toPlainString()))
+        .toList();
   }
 
   private Order find(ClientOrderId id) {

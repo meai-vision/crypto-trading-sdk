@@ -32,13 +32,13 @@ final class BinanceAccount implements SpotAccount {
   }
 
   @Override
-  public Balance balance(String asset) {
+  public List<Balance> balances() {
     return api.signed(
         Method.GET,
         "/api/v3/account",
         Map.of("omitZeroBalances", "true"),
         20,
-        answer -> balanceIn(answer, asset));
+        BinanceAccount::balancesIn);
   }
 
   @Override
@@ -97,16 +97,16 @@ final class BinanceAccount implements SpotAccount {
         JsonFields.time(trade, "time"));
   }
 
-  private static Balance balanceIn(JsonNode answer, String asset) {
+  private static List<Balance> balancesIn(JsonNode answer) {
     JsonNode balances = answer.get("balances");
     if (balances == null) {
       throw new IllegalStateException("Binance sent no balances");
     }
+    List<Balance> held = new ArrayList<>();
     for (JsonNode balance : balances) {
-      if (asset.equals(balance.path("asset").asText())) {
-        return new Balance(asset, number(balance, "free"), number(balance, "locked"));
-      }
+      held.add(
+          new Balance(text(balance, "asset"), number(balance, "free"), number(balance, "locked")));
     }
-    return Balance.none(asset);
+    return held.stream().filter(balance -> !balance.isEmpty()).toList();
   }
 }

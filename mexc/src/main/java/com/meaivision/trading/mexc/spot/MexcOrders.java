@@ -31,13 +31,15 @@ final class MexcOrders implements SpotOrders {
   private static final String ORDER = "/api/v3/order";
 
   private final MexcApi api;
+  private final MexcInstruments instruments;
   private final ReadBack readBack;
 
   /** MEXC's trades and pushes may name an order only by MEXC's id. */
   private final RecentMap<String, ClientOrderId> names = new RecentMap<>();
 
-  MexcOrders(MexcApi api, Consumer<Duration> pause) {
+  MexcOrders(MexcApi api, MexcInstruments instruments, Consumer<Duration> pause) {
     this.api = api;
+    this.instruments = instruments;
     this.readBack = new ReadBack(pause);
   }
 
@@ -76,14 +78,32 @@ final class MexcOrders implements SpotOrders {
 
   @Override
   public List<Order> open(Instrument instrument) {
+    return openOrders(Map.of("symbol", MexcOrderMapper.symbol(instrument))).stream()
+        .map(node -> read(node, instrument))
+        .toList();
+  }
+
+  /**
+   * MEXC's documentation calls the symbol mandatory and warns about leaving it out; the ccxt
+   * library leaves it out. Not tried with an account: a refusal surfaces as an exception, never as
+   * an empty list.
+   */
+  @Override
+  public List<Order> open() {
+    return openOrders(Map.of()).stream()
+        .map(node -> read(node, instruments.instrument(text(node, "symbol"))))
+        .toList();
+  }
+
+  private List<JsonNode> openOrders(Map<String, String> query) {
     return api.signed(
         Method.GET,
         "/api/v3/openOrders",
-        Map.of("symbol", MexcOrderMapper.symbol(instrument)),
+        query,
         3,
         answer -> {
-          List<Order> open = new ArrayList<>();
-          answer.forEach(node -> open.add(read(node, instrument)));
+          List<JsonNode> open = new ArrayList<>();
+          answer.forEach(open::add);
           return open;
         });
   }

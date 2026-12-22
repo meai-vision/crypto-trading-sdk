@@ -16,6 +16,7 @@ import com.meaivision.trading.base.transport.http.ServerClock;
 import com.meaivision.trading.base.util.JsonFields;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,19 +41,19 @@ final class MexcAccount implements SpotAccount {
   }
 
   @Override
-  public Balance balance(String asset) {
+  public List<Balance> balances() {
     return api.signed(
         Method.GET,
         "/api/v3/account",
         Map.of(),
         10,
         answer -> {
-          for (JsonNode held : answer.path("balances")) {
-            if (asset.equals(held.path("asset").asText())) {
-              return new Balance(asset, number(held, "free"), number(held, "locked"));
-            }
+          List<Balance> held = new ArrayList<>();
+          for (JsonNode asset : answer.path("balances")) {
+            held.add(
+                new Balance(text(asset, "asset"), number(asset, "free"), number(asset, "locked")));
           }
-          return Balance.none(asset);
+          return held.stream().filter(balance -> !balance.isEmpty()).toList();
         });
   }
 

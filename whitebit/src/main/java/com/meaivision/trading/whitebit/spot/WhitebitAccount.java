@@ -37,16 +37,20 @@ final class WhitebitAccount implements SpotAccount {
   }
 
   @Override
-  public Balance balance(String asset) {
+  public List<Balance> balances() {
     return api.query(
         "/api/v4/trade-account/balance",
-        Map.of("ticker", asset),
-        answer -> {
-          JsonNode held = answer.has(asset) ? answer.get(asset) : answer;
-          return held.has("available")
-              ? new Balance(asset, number(held, "available"), number(held, "freeze"))
-              : Balance.none(asset);
-        });
+        Map.of(),
+        answer ->
+            answer.properties().stream()
+                .map(
+                    held ->
+                        new Balance(
+                            held.getKey(),
+                            number(held.getValue(), "available"),
+                            number(held.getValue(), "freeze")))
+                .filter(balance -> !balance.isEmpty())
+                .toList());
   }
 
   @Override

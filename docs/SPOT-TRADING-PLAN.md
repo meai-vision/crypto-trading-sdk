@@ -74,8 +74,8 @@ public interface SpotExchange extends AutoCloseable {
   ExchangeId id();
   Capabilities capabilities();
   Instruments instruments();                // rules per instrument, server time
-  SpotAccount account();                    // balances, fills
-  SpotOrders orders();                      // place, cancel, get by client id, open orders
+  SpotAccount account();                    // balances (one asset or all), fills
+  SpotOrders orders();                      // place, cancel, get by client id, open orders (one pair or all)
   OrderEvents events();                     // order updates, fills, connection state
   Optional<ProtectiveOrders> protection();  // take and stop together (OCO), only where the exchange has it
 }
@@ -98,6 +98,30 @@ Rules of the contract:
 For Binance spot, this replaces `binance-connector-java` 3.4.1 in the new code. The alternative, upgrading the connector, keeps a second error and transport model for one exchange. Futures code is not touched.
 
 **Compatibility.** The new contract stands beside the existing interfaces. `TradingServiceSpot`, `MarketDataStream`, `MarketDataProvider`, `AccountService`, `JsonUtils` and `TradingException` keep their signatures; old spot classes are deprecated once their replacement passes the contract tests.
+
+## Listings of the whole account (TREX-12)
+
+`SpotAccount.balances()` returns every asset of which something is held, free or locked; `balance(asset)` is read from
+the same answer. `SpotOrders.open()` returns the waiting orders of all pairs, for a restart or an emergency.
+
+| Exchange | Open orders of all pairs come from | How far it is confirmed |
+|---|---|---|
+| Binance | `openOrders` without a symbol (weight 80) | read on testnet with no order open; mapping covered by the fake |
+| Bybit | `order/realtime` without `symbol` | documented; not run |
+| OKX | `orders-pending` and `orders-algo-pending` without `instId` | not run |
+| KuCoin | `orders/active/symbols`, then each pair | documented for the first call; not run |
+| MEXC | `openOrders` without a symbol | **doubtful**: the documentation calls the symbol mandatory, the ccxt library leaves it out |
+| Bitget | `unfilled-orders` without `symbol` | as the ccxt library does it; not run |
+| Gate | `spot/open_orders` | documented; not run |
+| WhiteBIT | `orders` without `market` | documented; not run |
+
+Limits:
+
+- The listing holds what `open(instrument)` holds. Stops made outside the SDK on the separate stop endpoints of Gate,
+  KuCoin and Bitget are not in it, nor are OKX algo orders other than trigger orders.
+- An order without an id of its own is listed under a made-up one (`<exchange>-<order id>`), by which most adapters
+  cannot cancel it.
+- There is no cancel-all: cancel the listed orders one by one.
 
 ## Exchanges
 

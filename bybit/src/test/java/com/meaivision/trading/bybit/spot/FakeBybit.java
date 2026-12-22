@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /**
  * Bybit's protocol, as its documentation describes it, in front of the simulated exchange. It shows
@@ -203,7 +204,7 @@ final class FakeBybit implements AutoCloseable {
       case "GET /v5/market/instruments-info" -> Map.of("list", instruments(query.get("symbol")));
       case "GET /v5/market/tickers" ->
           Map.of("list", List.of(Map.of("lastPrice", price.toPlainString())));
-      case "GET /v5/account/wallet-balance" -> wallet(query.get("coin"));
+      case "GET /v5/account/wallet-balance" -> wallet();
       case "GET /v5/order/realtime", "GET /v5/order/history" -> list(query);
       case "GET /v5/execution/list" -> executions(query);
       case "POST /v5/order/create" -> create(JsonUtils.convertToJsonTree(request.body()));
@@ -227,14 +228,18 @@ final class FakeBybit implements AutoCloseable {
                 Map.of("basePrecision", "0.001", "minOrderQty", "0.001", "minOrderAmt", "5")));
   }
 
-  private Object wallet(String coin) {
-    var balance = market.account().balance(coin);
-    Map<String, String> entry =
-        Map.of(
-            "coin", coin,
-            "walletBalance", balance.total().toPlainString(),
-            "locked", balance.locked().toPlainString());
-    return Map.of("list", List.of(Map.of("coin", List.of(entry))));
+  private Object wallet() {
+    List<Object> coins =
+        Stream.of("BTC", "USDT")
+            .map(market.account()::balance)
+            .<Object>map(
+                balance ->
+                    Map.of(
+                        "coin", balance.asset(),
+                        "walletBalance", balance.total().toPlainString(),
+                        "locked", balance.locked().toPlainString()))
+            .toList();
+    return Map.of("list", List.of(Map.of("coin", coins)));
   }
 
   private Object list(Map<String, String> query) {

@@ -37,21 +37,18 @@ final class BybitAccount implements SpotAccount {
   }
 
   @Override
-  public Balance balance(String asset) {
-    Map<String, String> query = new LinkedHashMap<>();
-    query.put("accountType", "UNIFIED");
-    query.put("coin", asset);
+  public List<Balance> balances() {
     return api.get(
         "/v5/account/wallet-balance",
-        query,
+        Map.of("accountType", "UNIFIED"),
         result -> {
+          List<Balance> held = new ArrayList<>();
           for (JsonNode coin : result.path("list").path(0).path("coin")) {
-            if (asset.equals(coin.path("coin").asText())) {
-              BigDecimal locked = new BigDecimal(coin.path("locked").asText("0"));
-              return new Balance(asset, number(coin, "walletBalance").subtract(locked), locked);
-            }
+            BigDecimal locked = new BigDecimal(coin.path("locked").asText("0"));
+            BigDecimal free = number(coin, "walletBalance").subtract(locked);
+            held.add(new Balance(text(coin, "coin"), free, locked));
           }
-          return Balance.none(asset);
+          return held.stream().filter(balance -> !balance.isEmpty()).toList();
         });
   }
 

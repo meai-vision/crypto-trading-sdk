@@ -21,6 +21,10 @@ final class Ledger {
     return balances.getOrDefault(asset, Balance.none(asset));
   }
 
+  synchronized List<Balance> balances() {
+    return balances.values().stream().filter(balance -> !balance.isEmpty()).toList();
+  }
+
   synchronized void credit(String asset, BigDecimal amount) {
     change(asset, amount, BigDecimal.ZERO);
   }

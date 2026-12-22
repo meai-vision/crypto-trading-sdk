@@ -13,9 +13,11 @@ import com.meaivision.trading.base.util.JsonFields;
 import com.meaivision.trading.base.util.JsonUtils;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 final class BitgetAccount implements SpotAccount {
@@ -31,18 +33,21 @@ final class BitgetAccount implements SpotAccount {
   }
 
   @Override
-  public Balance balance(String asset) {
+  public List<Balance> balances() {
     return api.get(
         "/api/v2/spot/account/assets",
-        Map.of("coin", asset),
+        Map.of(),
         data -> {
-          for (JsonNode held : data) {
-            if (asset.equalsIgnoreCase(held.path("coin").asText())) {
-              BigDecimal locked = number(held, "frozen").add(zeroIfAbsent(held, "locked"));
-              return new Balance(asset, number(held, "available"), locked);
-            }
+          List<Balance> held = new ArrayList<>();
+          for (JsonNode asset : data) {
+            BigDecimal locked = number(asset, "frozen").add(zeroIfAbsent(asset, "locked"));
+            held.add(
+                new Balance(
+                    text(asset, "coin").toUpperCase(Locale.ROOT),
+                    number(asset, "available"),
+                    locked));
           }
-          return Balance.none(asset);
+          return held.stream().filter(balance -> !balance.isEmpty()).toList();
         });
   }
 

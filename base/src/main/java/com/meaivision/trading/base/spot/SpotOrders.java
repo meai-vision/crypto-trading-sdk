@@ -34,4 +34,10 @@ public interface SpotOrders {
 
   /** Every waiting order of the instrument, also those this program did not place. */
   List<Order> open(Instrument instrument);
+
+  /**
+   * Every waiting order of the account, on all instruments. It costs much more of an exchange's
+   * allowance than asking for one instrument: meant for a restart or an emergency, not for polling.
+   */
+  List<Order> open();
 }

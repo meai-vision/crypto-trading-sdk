@@ -67,9 +67,7 @@ final class FakeBinance implements AutoCloseable {
             TradingStatus.TRADING));
     market.deposit("USDT", new BigDecimal("1000"));
     market.trade(BTC, price, BigDecimal.ONE);
-    server =
-        new FakeVenueServer(
-            this::serve, text -> subscribe(JsonUtils.convertToJsonTree(text)));
+    server = new FakeVenueServer(this::serve, text -> subscribe(JsonUtils.convertToJsonTree(text)));
   }
 
   BinanceEndpoints endpoints() {
@@ -209,8 +207,7 @@ final class FakeBinance implements AutoCloseable {
       case "GET /api/v3/myTrades" -> trades(query);
       case "GET /api/v3/order" -> describe(find(query));
       case "GET /api/v3/allOrders" -> allOrders(query);
-      case "GET /api/v3/openOrders" ->
-          market.orders().open(BTC).stream().map(this::describe).toList();
+      case "GET /api/v3/openOrders" -> market.orders().open().stream().map(this::describe).toList();
       case "POST /api/v3/order" -> describe(remember(market.orders().place(newOrder(query))));
       case "DELETE /api/v3/order" -> cancel(query);
       case "POST /api/v3/orderList/oco" -> pair(query);

@@ -31,21 +31,21 @@ final class OkxAccount implements SpotAccount {
   }
 
   @Override
-  public Balance balance(String asset) {
+  public List<Balance> balances() {
     return api.get(
         "/api/v5/account/balance",
-        Map.of("ccy", asset),
+        Map.of(),
         data -> {
-          for (JsonNode held : data.path(0).path("details")) {
-            if (asset.equals(held.path("ccy").asText())) {
-              String frozen = optional(held, "frozenBal");
-              return new Balance(
-                  asset,
-                  number(held, "availBal"),
-                  frozen.isEmpty() ? BigDecimal.ZERO : new BigDecimal(frozen));
-            }
+          List<Balance> held = new ArrayList<>();
+          for (JsonNode asset : data.path(0).path("details")) {
+            String frozen = optional(asset, "frozenBal");
+            held.add(
+                new Balance(
+                    text(asset, "ccy"),
+                    number(asset, "availBal"),
+                    frozen.isEmpty() ? BigDecimal.ZERO : new BigDecimal(frozen)));
           }
-          return Balance.none(asset);
+          return held.stream().filter(balance -> !balance.isEmpty()).toList();
         });
   }
 
