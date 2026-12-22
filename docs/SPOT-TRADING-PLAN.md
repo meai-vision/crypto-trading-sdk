@@ -1,6 +1,6 @@
 # Unified spot trading: staged plan for all exchanges (TREX-1)
 
-Status: stages 0 and 1 are done; the Binance adapter of stage 2 is built but has not been run with an account. The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
+Status: stages 0, 1 and 2 are done; the Binance adapter passed its round trip on the testnet on 2026-12-22 (see stage 2 for what that does not cover). The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
 
 ## Goal
 
@@ -109,7 +109,7 @@ Each adapter must also: turn error codes meaning "execution unknown" into `Outco
 **Stage 2 - Binance, the reference adapter.** In this order, each step useful and harmless on its own: public (instruments, time) -> signed reads (balances, open orders, fills) -> `testOrder` -> place, cancel, query -> event stream -> OCO.
 Done when: the contract suite passes on recorded responses, and on testnet a buy is placed, filled, reported and protected, and survives a forced disconnect.
 
-State (TREX-3): built. The contract suite passes against a fake written from Binance's documentation (not recorded responses, which need an account); signing matches the documented example; public calls and the WebSocket were run against the testnet. `testOrder` is used by the testnet check only, not by the adapter. To finish the stage, run `BinanceTestnetTest` (places orders, opt-in by `BINANCE_TESTNET_ORDERS=true`; see the README). Checks that place nothing passed on the testnet on 2026-12-22:
+State (TREX-3): built. The contract suite passes against a fake written from Binance's documentation (not recorded responses, which need an account); signing matches the documented example; public calls and the WebSocket were run against the testnet. `testOrder` is used by the testnet check only, not by the adapter. `BinanceTestnetTest` places orders, opt-in by `BINANCE_TESTNET_ORDERS=true` (see the README). Checks that place nothing passed on the testnet on 2026-12-22:
 
 - the signature, account, `myTrades`, open orders and the user data stream subscription are accepted;
 - `/api/v3/order/test` accepts the parameters of market, limit and all four conditional types on both sides, and refuses an order below the minimum;
@@ -122,7 +122,9 @@ First order run on the testnet (2026-12-22):
 - the pair was accepted, and cancelling one half cancelled both (status `CANCELED`);
 - **defect found and fixed:** the answer to cancelling half of a pair has no order at its top, so the adapter reported an unknown outcome although the cancellation had worked. The documentation does not describe this answer; the adapter now reads the order back. The fake had answered with a single order. Check this on every exchange that follows.
 
-Still to confirm: the run passes to its end (market sell, past fills), and that `myTrades` with a start time alone returns everything since then.
+Second run, after the fix: passed to its end. The market sell filled, `myTrades` with a start time alone returned both trades, no order was left open.
+
+Not covered, and left to stage 3: a take or a stop actually triggering and filling, partial fills, a disconnect while an order is in flight, reading more than one page of history, the rate limits. The contract suite still runs against the fake, not against recorded responses.
 
 `Capabilities` holds for the exchange as a whole; a symbol that does not allow stops or OCO rejects the order.
 

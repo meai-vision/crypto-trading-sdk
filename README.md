@@ -71,7 +71,7 @@ What a program on this contract must do:
 
 The `base` test jar carries `SpotExchangeContract`, the tests every implementation must pass.
 
-### Binance spot (the testnet round trip has not passed yet)
+### Binance spot (round trip passed on the test network, not used by a program yet)
 
 `binance` module, package `com.meaivision.trading.binance.spot`. It does not use the older Binance classes.
 
