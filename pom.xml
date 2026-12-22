@@ -35,6 +35,7 @@
     <module>whitebit</module>
     <module>okx</module>
     <module>kucoin</module>
+    <module>mexc</module>
   </modules>
 
   <dependencies>

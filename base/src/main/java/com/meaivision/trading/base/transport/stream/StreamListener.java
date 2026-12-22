@@ -12,6 +12,13 @@ public interface StreamListener {
 
   void onMessage(String text);
 
+  /** Whether {@link #onBinary} is read; a stream that sends it to anyone else is dropped. */
+  default boolean readsBinary() {
+    return false;
+  }
+
+  default void onBinary(byte[] data) {}
+
   void onDisconnected(String reason);
 
   /** A connection could not be opened, or a call of this listener threw. */

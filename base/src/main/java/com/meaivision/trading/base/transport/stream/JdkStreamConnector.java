@@ -1,6 +1,7 @@
 package com.meaivision.trading.base.transport.stream;
 
 import com.meaivision.trading.base.spot.exception.ExchangeUnavailableException;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -71,6 +72,7 @@ public final class JdkStreamConnector implements StreamConnector {
   private static WebSocket.Listener listenerOf(StreamHandler handler) {
     return new WebSocket.Listener() {
       private final StringBuilder text = new StringBuilder();
+      private final ByteArrayOutputStream binary = new ByteArrayOutputStream();
 
       @Override
       public CompletionStage<?> onText(WebSocket socket, CharSequence part, boolean last) {
@@ -83,10 +85,15 @@ public final class JdkStreamConnector implements StreamConnector {
         return null;
       }
 
-      // no adapter reads binary yet, and dropping such frames in silence would lose events
       @Override
       public CompletionStage<?> onBinary(WebSocket socket, ByteBuffer data, boolean last) {
-        handler.onClosed("binary frames are not supported");
+        byte[] part = new byte[data.remaining()];
+        data.get(part);
+        binary.writeBytes(part);
+        if (last) {
+          handler.onBinary(binary.toByteArray());
+          binary.reset();
+        }
         socket.request(1);
         return null;
       }
