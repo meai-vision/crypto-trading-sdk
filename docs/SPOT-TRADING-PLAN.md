@@ -1,12 +1,12 @@
 # Unified spot trading: staged plan for all exchanges (TREX-1)
 
-Status: stages 0, 1 and 2 are done; the Binance adapter passed its round trip on the testnet on 2026-12-22 (see stage 2 for what that does not cover). The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
+Status: stages 0, 1, 2 and 4-10 are built; stage 3 (the first real consumer) is running. No adapter but Binance has been run with an account. The Binance adapter passed its round trip on the testnet on 2026-12-22 (see stage 2 for what that does not cover). The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
 
 ## Goal
 
 A program written once against `base` can trade spot on any supported exchange, against its test network, its production, or an in-memory simulator, by choosing an implementation. The SDK talks to exchanges. It holds no strategy, money management or risk policy: those belong to the program that uses it.
 
-## Where the SDK is today
+## Where the SDK started
 
 | Area | State |
 |---|---|
@@ -55,6 +55,9 @@ Each can lose money, leave a position without an exit, or leak a key.
 | R34 | Bitget sizes a market buy in money, the SDK in coins | a different quantity is bought than was asked | market buys are refused (`NotSupportedException`); use a limit order that fills at once | 8 |
 | R35 | Bitget's demo trading is not confirmed for spot | a "test" run could reach the real market | `open(TEST)` throws | 8 |
 | R36 | Gate finds an order by the caller's id only while it is open | a filled order looks lost | the adapter remembers Gate's id and otherwise searches the latest closed orders (300); keep your own record | 9 |
+| R37 | WhiteBIT triggers a sale only on a fall, a limit purchase only on a rise | a take profit cannot wait on the exchange | refused (`NotSupportedException`); watch the price and sell, or rest a limit sale | 10 |
+| R38 | WhiteBIT writes its history late | a filled order looks lost | the adapter remembers the closed orders it has seen; keep your own record | 10 |
+| R39 | WhiteBIT's stream formats are partly empty in its documentation | events are lost or misread | formats taken from the ccxt library; all 790 spot markets are subscribed at once, a limit is not documented - check with the first real key | 10 |
 | R16 | rebuilding a `-SNAPSHOT` replaces the jar in `~/.m2` under programs running from it | a running program fails on the next class it loads | work under a new version, `0.2.0-SNAPSHOT`; programs run from their own copy of the jars | 0 |
 
 ## Design: one contract, one adapter per exchange
@@ -106,7 +109,7 @@ For Binance spot, this replaces `binance-connector-java` 3.4.1 in the new code. 
 | MEXC | **none** | `newClientOrderId`, a repeat is not documented as refused | private stream in protocol buffers, opened with a listen key | **none** in the API | `BTCUSDT` |
 | Bitget | demo trading not confirmed for spot | `clientOid`, refusal of a repeat not documented | private `orders` and `fill` channels | plain orders only for now; **a market buy is sized in money** | `BTCUSDT` |
 | Gate | testnet (public calls, refused keys and stream checked) | `text` = `t-` + id, refusal of a repeat not documented; finds only open orders | signed `spot.orders` and `spot.usertrades` | none offered: triggered orders cannot carry an id; **a market buy is sized in money** | `BTC_USDT` |
-| WhiteBIT | none found | `clientOrderId` | [`ordersPending`](https://docs.whitebit.com/guides/market-maker-integration) | stop-limit; [no spot OCO](https://docs.whitebit.com/concepts/order-types) | `BTC_USDT` |
+| WhiteBIT | none | `clientOrderId`, unique among open orders only | token, then `ordersPending` for every spot market and `deals` | stops only (the side decides the direction), no pair | `BTC_USDT` |
 
 Signing differs (HMAC-SHA256 hex or base64, SHA512, passphrase); each adapter confirms its own at the start of its stage.
 
@@ -160,6 +163,8 @@ Proposed change to the contract, not done: let an exchange name a take and stop 
 **Stage 8 - Bitget (TREX-9).** Built: `bitget` module (new), classic account. Limit orders and market sales, balances, past trades, private stream; the contract suite passes against a fake. **The least verified adapter so far:** Bitget's own pages gave little, so paths and fields come from the ccxt library's source. **Nothing has been run with an account.** Bitget calls the classic account "maintenance only"; a Unified Trading Account adapter may be needed. Shared from this stage: `ReadBack` and `RecentMap`, used by the adapters of stages 4-7 too.
 
 **Stage 9 - Gate (TREX-10).** Built: `gate` module (new), spot account. Limit orders and market sales, balances, past trades, private stream; the contract suite passes against a fake; public calls and a refused key were run against the testnet and the real exchange. **Nothing has been run with an account yet.** To confirm with a testnet key: the signature, the answer to a repeated `text`, `spot.orders` item fields.
+
+**Stage 10 - WhiteBIT (TREX-11).** Built: `whitebit` module, new package `spot` (the older account service is untouched). Market orders in coins both ways, limit orders, stop-market sales and stop-limit orders, balances, past trades, private stream; the contract suite passes against a fake; public calls and a refused key were run against WhiteBIT. **Nothing has been run with an account,** and WhiteBIT has no test network: the first such run uses real money. To confirm then: the trade push (positions from ccxt), whether market orders show on `ordersPending`, the 790-market subscription, whether a waiting stop holds its coins (declared as not).
 
 **Stages 4-10 - one exchange each**, same checklist:
 

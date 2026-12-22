@@ -78,6 +78,11 @@ public abstract class SpotExchangeContract {
     exchange.close();
   }
 
+  /** False where a trigger only works as a stop: a sale on a fall, a purchase on a rise. */
+  protected boolean triggersAgainstTheSide() {
+    return true;
+  }
+
   protected static BigDecimal number(String text) {
     return new BigDecimal(text);
   }
@@ -212,7 +217,7 @@ public abstract class SpotExchangeContract {
 
   @Test
   void aConditionalBuyWaitsForThePriceToFall() {
-    assumeTrue(exchange.capabilities().conditionalMarket());
+    assumeTrue(exchange.capabilities().conditionalMarket() && triggersAgainstTheSide());
     NewOrder order =
         NewOrder.market(instrument, Side.BUY, number("1"), ClientOrderId.random())
             .when(new Trigger(number("95"), Trigger.Direction.FALLS_TO));

@@ -24,21 +24,30 @@
 
 ## 🚀 Overview
 
-**Crypto Trading SDK** is a Java library for connecting to cryptocurrency exchanges. The goal is one interface for
-every supported exchange; today most of it exists for Binance only (table below). The plan for unified spot trading:
-[docs/SPOT-TRADING-PLAN.md](docs/SPOT-TRADING-PLAN.md).
+**Crypto Trading SDK** is a Java library for connecting to cryptocurrency exchanges through one interface. Spot
+trading is unified for eight exchanges; only Binance has been run against an account, and only on its test network.
+The plan and the state of each exchange: [docs/SPOT-TRADING-PLAN.md](docs/SPOT-TRADING-PLAN.md).
 
 Whether you are building an AI-driven trading bot, a portfolio tracker, or an arbitrage tool, this SDK provides the
 building blocks you need.
 
 ## ✨ What works today
 
-| Exchange | Balances | Spot orders | Futures | Streams |
-|---|---|---|---|---|
-| Binance | wallet totals | create, cancel | yes | market data; the order event stream no longer works (Binance retired its listen key) |
-| Bybit, OKX, WhiteBIT | wallet totals | no | no | no |
+Unified spot trading: instruments, balances, past trades, limit orders, order events.
 
-There is no other exchange module yet.
+| Exchange | Market buy in coins | Stop on the exchange | Take and stop as a pair | Test environment | Run with an account |
+|---|---|---|---|---|---|
+| Binance | yes | yes | yes | testnet | yes, testnet |
+| Bybit | yes | yes | no | testnet | no |
+| OKX | yes | yes | no | demo | no |
+| WhiteBIT | yes | yes, as a stop only | no | **none** | no |
+| KuCoin | yes | no | no | **none** | no |
+| MEXC | yes | no | no | **none** | no |
+| Gate | **no** | no | no | testnet | no |
+| Bitget | **no** | no | no | **none here** | no |
+
+Outside the unified contract: Binance futures, wallet and market data; wallet balances of Bybit, OKX and WhiteBIT.
+The older Binance order event stream no longer works (Binance retired its listen key).
 
 ## Unified spot trading (new)
 
@@ -167,6 +176,12 @@ set -a && . ~/.config/tradex/gate-testnet.env && set +a && mvn verify -Dtest=Gat
 ```
 
 With `GATE_TESTNET_PRICE=<about the testnet price>` it also places orders with play money.
+
+### WhiteBIT spot (not yet run with an account)
+
+`whitebit` module, package `com.meaivision.trading.whitebit.spot`: `WhitebitSpotExchange.open(Environment.PRODUCTION, credentials)`.
+
+Only real money (WhiteBIT has no test network). Conditional orders work as stops only: a sale when the price falls, a limit purchase when it rises.
 
 ## 📋 Prerequisites
 
