@@ -1,0 +1,18 @@
+# Defaults of the soak run. A file of the same shape in the run's home directory replaces this one.
+base: BTC
+quote: USDT
+# money spent by one entry, in the quote asset
+orderValue: 15
+# distance of the take and the stop from the entry and the last price, in percent; close, so that one of them is
+# reached soon
+takePercent: 0.15
+stopPercent: 0.15
+# distance of a conditional entry's trigger from the price, in percent
+entryOffsetPercent: 0.05
+entryWait: PT10M
+maxHolding: PT2H
+pause: PT2M
+poll: PT5S
+# how long a fill may stay unreported by the event stream before it counts as lost
+eventPatience: PT20S
+runFor: PT72H

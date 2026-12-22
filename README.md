@@ -118,6 +118,20 @@ money and leaves no open order when it passes.
 set -a && . ~/.config/tradex/binance-testnet.env && set +a && BINANCE_TESTNET_ORDERS=true mvn verify -Dtest=BinanceTestnetTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
+### Soak run (the `soak` module, not published)
+
+A program that uses only the unified contract and runs buy, take-and-stop, sell cycles on Binance's test network for
+days, checking each cycle against the exchange's records. Keys as above (`~/.config/tradex/binance-testnet.env`).
+
+```bash
+soak/run.sh check   # reads the account and the event stream, places nothing
+soak/run.sh trade   # places orders with play money; Ctrl+C sells what is held and ends
+```
+
+The journal is `~/.local/share/tradex/soak/journal.jsonl`; a `soak.yml` next to it replaces the defaults of
+[`soak.yml`](soak/src/main/resources/soak.yml). A restart first sells what an interrupted cycle left.
+A cycle's result is the money it got back less what it paid, plus the coins it kept (`left`) at the last price.
+
 ### Bybit spot (not yet run with an account)
 
 `bybit` module, package `com.meaivision.trading.bybit.spot`, for a Unified Trading Account: `BybitSpotExchange.open(environment, credentials)`.

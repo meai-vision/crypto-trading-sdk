@@ -1,6 +1,6 @@
 # Unified spot trading: staged plan for all exchanges (TREX-1)
 
-Status: stages 0, 1, 2 and 4-10 are built; stage 3 (the first real consumer) is running. No adapter but Binance has been run with an account. The Binance adapter passed its round trip on the testnet on 2026-12-22 (see stage 2 for what that does not cover). The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
+Status: stages 0, 1, 2 and 4-10 are built; stage 3 (the first real consumer) has had one run of about two hours. No adapter but Binance has been run with an account. The Binance adapter passed its round trip on the testnet on 2026-12-22 (see stage 2 for what that does not cover). The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
 
 ## Goal
 
@@ -40,6 +40,7 @@ Each can lose money, leave a position without an exit, or leak a key.
 | R18 | an exchange accepts a client id again once its order is closed | a resend after a lost answer buys twice | never resend before `find` answered; the simulator accepts reused ids too | caller |
 | R19 | a 429 for too many orders pauses every call of the adapter for `Retry-After` | cancels and exits wait as well | stay far below the order limit; a separate limiter for orders if a program gets near it | 3 |
 | R20 | reading history can spend the minute's request weight | an exit waits up to a minute | Binance ids of past orders are read a thousand at a time (done) | 2 |
+| R21 | a take and stop pair is refused when the last price is already outside it (a gap or a wide spread after the buy) | the position has no exit at all | the caller checks the prices against the last trade and, when refused, sells at once | caller |
 | R22 | Bybit takes a spot trigger's direction from the current price | a stop already passed becomes an order for the opposite move | the adapter refuses a passed trigger and cancels one that was passed while it was placed | 4 |
 | R23 | Bybit only acknowledges an order or a cancellation | a program acts on a state that is not there yet | the adapter reads the result back and never sends twice | 4 |
 | R24 | Bybit drops cancelled orders from its lists after a while (and restarts clear the recent ones) | a lookup says "no such order" for one that was placed and cancelled | keep your own record of what was sent; do not resend on "not found" long after | caller |
@@ -148,6 +149,19 @@ Not covered, and left to stage 3: a take or a stop actually triggering and filli
 
 **Stage 3 - first real consumer.** A program runs on testnet for several days on stage 2. What it finds is fixed here before anything is copied to seven more adapters.
 
+State (TREX-4): the program is the `soak` module (not published). It passes its scenarios on the simulator, and its read-only mode runs against the testnet. **A run of about two hours with orders has been made (below); the days-long one has not.** Each cycle buys (at once, or on a dip or a rise), puts a take and a stop close to the entry, waits, sells what is left, and checks against the exchange's records that nothing stayed open or unsold and that every fill arrived as an event.
+
+First cycle on the testnet (2026-12-22): the pair was refused because the spread (about 0.3%) was wider than the distance of the stop from the purchase price; the program sold at once and left nothing open (R21). The distances are now taken from the purchase and the last price.
+
+Next cycle, with that fix: the pair was accepted, **the stop triggered and filled**, the take ended `EXPIRED` (a cancelled pair ends `CANCELED`), both fills arrived as events and nothing stayed open. It triggered at 35827.57 and sold at 35781.5, 0.13% lower.
+
+Run on the testnet on 2026-12-22, 15:23-17:25 UTC, 43 cycles: 14 closed by the take, 19 by the stop, 9 with the pair refused, 1 never entered. No fill failed to arrive as an event, no order was left open, nothing sellable was left unsold; 9 cycles had partial fills.
+
+- **Refused pairs** (`-2010`, the prices' relationship): in 7 of the 9 the position was then sold below the intended stop, so the price had left the range between reading it and placing the pair. The program sold at once.
+- **Stops slipped** by 0.3% (median) and by up to 14.6%: the testnet's book is thin.
+- **The result reported by that run understates.** It said -23.5 USDT counting money only; the coins each cycle kept (the fee is taken in the bought coin, and the rest is rounded down to the step) were worth about 14.4 USDT at the sale prices. Fixed since: a cycle's result now includes the coins it kept, at the last price, and the journal names their quantity (`left`).
+
+Found while writing it: the contract has no current price, so a program needs its own source to size an order or set a trigger (`PriceSource` in `soak`). Open question: should `Instruments` offer the last price, or does this stay with market data?
 **Stage 4 - Bybit (TREX-5).** Built: `bybit` module, package `spot`, for a Unified Trading Account. The contract suite passes against a fake written from the documentation; public calls, the stream's ping and a refused login were run against the testnet. **Nothing has been run with an account yet.** `protection()` is empty. To confirm with a testnet key: signed reads and writes, event fields for spot, that `marketUnit=baseCoin` holds for conditional orders, `orderFilter` needed to cancel a triggered conditional order.
 
 Shared by the adapters from this stage on: `StreamedOrderEvents`, `Hmac`, and in the test jar `FakeVenueServer`, `SpotRoundTrip`.

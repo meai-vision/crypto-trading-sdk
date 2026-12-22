@@ -34,6 +34,7 @@
     <module>bybit</module>
     <module>whitebit</module>
     <module>okx</module>
+    <module>soak</module>
     <module>kucoin</module>
     <module>mexc</module>
     <module>bitget</module>
@@ -149,6 +150,10 @@
             <extensions>true</extensions>
             <configuration>
               <publishingServerId>central</publishingServerId>
+              <!-- a test program, not a part of the SDK -->
+              <excludeArtifacts>
+                <excludeArtifact>soak</excludeArtifact>
+              </excludeArtifacts>
             </configuration>
           </plugin>
         </plugins>
