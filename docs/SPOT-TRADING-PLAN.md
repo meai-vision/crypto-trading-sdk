@@ -40,6 +40,9 @@ Each can lose money, leave a position without an exit, or leak a key.
 | R18 | an exchange accepts a client id again once its order is closed | a resend after a lost answer buys twice | never resend before `find` answered; the simulator accepts reused ids too | caller |
 | R19 | a 429 for too many orders pauses every call of the adapter for `Retry-After` | cancels and exits wait as well | stay far below the order limit; a separate limiter for orders if a program gets near it | 3 |
 | R20 | reading history can spend the minute's request weight | an exit waits up to a minute | Binance ids of past orders are read a thousand at a time (done) | 2 |
+| R22 | Bybit takes a spot trigger's direction from the current price | a stop already passed becomes an order for the opposite move | the adapter refuses a passed trigger and cancels one that was passed while it was placed | 4 |
+| R23 | Bybit only acknowledges an order or a cancellation | a program acts on a state that is not there yet | the adapter reads the result back and never sends twice | 4 |
+| R24 | Bybit drops cancelled orders from its lists after a while (and restarts clear the recent ones) | a lookup says "no such order" for one that was placed and cancelled | keep your own record of what was sent; do not resend on "not found" long after | caller |
 | R16 | rebuilding a `-SNAPSHOT` replaces the jar in `~/.m2` under programs running from it | a running program fails on the next class it loads | work under a new version, `0.2.0-SNAPSHOT`; programs run from their own copy of the jars | 0 |
 
 ## Design: one contract, one adapter per exchange
@@ -85,7 +88,7 @@ For Binance spot, this replaces `binance-connector-java` 3.4.1 in the new code. 
 | Exchange | Test environment | Client order id | Order events | Protection of a position | Symbol |
 |---|---|---|---|---|---|
 | Binance | [testnet](https://developers.binance.com/docs/binance-spot-api-docs/testnet/general-info) | `newClientOrderId` | WebSocket API subscription | OCO | `BTCUSDT` |
-| Bybit | testnet | `orderLinkId`, 36 chars | private [order stream](https://bybit-exchange.github.io/docs/v5/websocket/private/order) | spot TP/SL, locks the coins before the trigger; OCO | `BTCUSDT` |
+| Bybit | testnet | `orderLinkId`, 36 chars | private [order stream](https://bybit-exchange.github.io/docs/v5/websocket/private/order) | conditional orders that lock nothing; **no pair of take and stop for coins already held** (TP/SL only attaches to a limit buy) | `BTCUSDT` |
 | OKX | demo trading (not verified) | `clOrdId` | private channel | algo orders incl. OCO ([docs](https://www.okx.com/docs-v5/en/)) | `BTC-USDT` |
 | KuCoin | sandbox (current state not verified) | `clientOid` | private channel | [stop orders](https://www.kucoin.com/docs-new/rest/spot-trading/orders/add-stop-order), funds not locked before the trigger; OCO not verified | `BTC-USDT` |
 | MEXC | none found | not verified | listenKey, [protobuf stream](https://www.mexc.com/api-docs/spot-v3/websocket-user-data-streams/) | not verified | `BTCUSDT` |
@@ -129,6 +132,10 @@ Not covered, and left to stage 3: a take or a stop actually triggering and filli
 `Capabilities` holds for the exchange as a whole; a symbol that does not allow stops or OCO rejects the order.
 
 **Stage 3 - first real consumer.** A program runs on testnet for several days on stage 2. What it finds is fixed here before anything is copied to seven more adapters.
+
+**Stage 4 - Bybit (TREX-5).** Built: `bybit` module, package `spot`, for a Unified Trading Account. The contract suite passes against a fake written from the documentation; public calls, the stream's ping and a refused login were run against the testnet. **Nothing has been run with an account yet.** `protection()` is empty. To confirm with a testnet key: signed reads and writes, event fields for spot, that `marketUnit=baseCoin` holds for conditional orders, `orderFilter` needed to cancel a triggered conditional order.
+
+Shared by the adapters from this stage on: `StreamedOrderEvents`, `Hmac`, and in the test jar `FakeVenueServer`, `SpotRoundTrip`.
 
 **Stages 4-10 - one exchange each**, same checklist:
 

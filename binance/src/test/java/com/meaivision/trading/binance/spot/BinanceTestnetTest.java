@@ -1,5 +1,6 @@
 package com.meaivision.trading.binance.spot;
 
+import com.meaivision.trading.base.spot.contract.SpotRoundTrip;
 import com.meaivision.trading.base.spot.model.Environment;
 import com.meaivision.trading.base.spot.model.Instrument;
 import com.meaivision.trading.base.util.JsonUtils;
@@ -26,7 +27,7 @@ class BinanceTestnetTest {
     Instrument instrument = new Instrument("BTC", "USDT");
     try (BinanceSpotExchange exchange =
         BinanceSpotExchange.open(Environment.TEST, TestnetKeys.read())) {
-      new BinanceRoundTrip(exchange, instrument, System.out::println).run(lastPrice());
+      new SpotRoundTrip(exchange, instrument, System.out::println).run(lastPrice());
     }
   }
 

@@ -14,12 +14,14 @@ import java.util.Optional;
 
 /**
  * An account's events over one WebSocket, as every adapter needs them: the stream opens with the
- * first subscriber, has to be confirmed by the exchange before it counts as live, and is opened again
- * when it is lost. Everything but {@link #subscribe} runs on the stream's thread.
+ * first subscriber, has to be confirmed by the exchange before it counts as live, and is opened
+ * again when it is lost. Everything but {@link #subscribe} runs on the stream's thread.
  */
 public abstract class StreamedOrderEvents implements OrderEvents, StreamListener, AutoCloseable {
 
-  /** A subscription the exchange never answered would leave a healthy looking, silent connection. */
+  /**
+   * A subscription the exchange never answered would leave a healthy looking, silent connection.
+   */
   private static final Duration CONFIRMATION = Duration.ofSeconds(10);
 
   private final OrderListeners listeners = new OrderListeners();
@@ -37,10 +39,10 @@ public abstract class StreamedOrderEvents implements OrderEvents, StreamListener
   }
 
   /**
-   * A message the exchange wants to hear now and then, for those that do not count the protocol's own
-   * ping as a sign of life.
+   * A message the exchange wants to hear now and then, for those that do not count the protocol's
+   * own ping as a sign of life.
    */
-  protected record Heartbeat(String message, Duration every) {}
+  public record Heartbeat(String message, Duration every) {}
 
   /** Logs in and subscribes on a fresh connection; the answer ends in {@link #confirmed}. */
   protected abstract void greet(StreamConnection connection);
