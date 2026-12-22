@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -68,6 +69,25 @@ class SoakRunnerTest {
     assertFinished("TAKE");
     assertEquals(0, journal.findings(), this::journalText);
     assertNothingIsLeft();
+  }
+
+  @Test
+  void theResultCountsTheCoinsThatStay() throws IOException {
+    // at this price the fee leaves a quantity between two steps
+    trade("97.3", "1");
+    timer.after(Duration.ofMinutes(1), () -> trade("99", "1"));
+
+    runner.cycle(EntryKind.MARKET);
+
+    BigDecimal coins = exchange.account().balance("BTC").total();
+    BigDecimal worth = exchange.account().balance("USDT").total().add(coins.multiply(price));
+    var result = Pattern.compile("\"result\":\"([^\"]+)\"").matcher(journalText());
+    assertTrue(coins.signum() > 0, "the fee should leave a remainder");
+    assertTrue(result.find(), this::journalText);
+    assertEquals(
+        0,
+        worth.subtract(new BigDecimal("1000")).compareTo(new BigDecimal(result.group(1))),
+        this::journalText);
   }
 
   @Test

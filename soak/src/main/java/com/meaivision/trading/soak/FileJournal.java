@@ -37,6 +37,7 @@ public final class FileJournal implements Journal {
     Map<String, Object> details = new LinkedHashMap<>();
     details.put("exit", result.exit().name());
     details.put("result", result.quoteResult().toPlainString());
+    details.put("left", result.baseLeft().toPlainString());
     write(cycle, FINISHED, details);
   }
 

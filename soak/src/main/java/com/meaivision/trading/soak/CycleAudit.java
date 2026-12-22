@@ -46,7 +46,8 @@ final class CycleAudit {
               "sellPrice", TradeCycle.averagePrice(fills, Side.SELL),
               "fills", fills.size()));
     }
-    return new CycleResult(exit, result(fills));
+    BigDecimal kept = CycleOrders.held(fills);
+    return new CycleResult(exit, result(fills, kept, price), kept.stripTrailingZeros());
   }
 
   private void checkEvents(Cycle cycle, List<Fill> fills) {
@@ -61,8 +62,9 @@ final class CycleAudit {
     }
   }
 
-  private static BigDecimal result(List<Fill> fills) {
-    BigDecimal money = BigDecimal.ZERO;
+  /* Money alone would count the coins that stay on the account as lost. */
+  private static BigDecimal result(List<Fill> fills, BigDecimal kept, BigDecimal price) {
+    BigDecimal money = kept.multiply(price);
     for (Fill fill : fills) {
       BigDecimal value = fill.price().multiply(fill.quantity());
       money = fill.side() == Side.BUY ? money.subtract(value) : money.add(value);

@@ -121,6 +121,7 @@ soak/run.sh trade   # places orders with play money; Ctrl+C sells what is held a
 
 The journal is `~/.local/share/tradex/soak/journal.jsonl`; a `soak.yml` next to it replaces the defaults of
 [`soak.yml`](soak/src/main/resources/soak.yml). A restart first sells what an interrupted cycle left.
+A cycle's result is the money it got back less what it paid, plus the coins it kept (`left`) at the last price.
 
 ## 📋 Prerequisites
 

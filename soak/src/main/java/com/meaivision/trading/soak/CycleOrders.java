@@ -87,7 +87,11 @@ final class CycleOrders {
 
   /** Coins the cycle bought, less fees taken from them, less what it sold again. */
   BigDecimal held(Cycle cycle) {
-    return fills(cycle).stream()
+    return held(fills(cycle));
+  }
+
+  static BigDecimal held(List<Fill> fills) {
+    return fills.stream()
         .map(fill -> fill.side() == Side.BUY ? fill.netQuantity() : fill.quantity().negate())
         .reduce(BigDecimal.ZERO, BigDecimal::add);
   }

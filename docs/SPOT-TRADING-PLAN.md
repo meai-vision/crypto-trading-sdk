@@ -139,7 +139,7 @@ Run on the testnet on 2026-12-22, 15:23-17:25 UTC, 43 cycles: 14 closed by the t
 
 - **Refused pairs** (`-2010`, the prices' relationship): in 7 of the 9 the position was then sold below the intended stop, so the price had left the range between reading it and placing the pair. The program sold at once.
 - **Stops slipped** by 0.3% (median) and by up to 14.6%: the testnet's book is thin.
-- **The reported result understates.** The journal says -23.5 USDT, but it counts only money: the coins kept by each cycle (the fee is taken in the bought coin, and the rest is rounded down to the step) are about 14.4 USDT of that at the sale prices.
+- **The result reported by that run understates.** It said -23.5 USDT counting money only; the coins each cycle kept (the fee is taken in the bought coin, and the rest is rounded down to the step) were worth about 14.4 USDT at the sale prices. Fixed since: a cycle's result now includes the coins it kept, at the last price, and the journal names their quantity (`left`).
 
 Next cycle, with that fix: the pair was accepted, **the stop triggered and filled**, the take ended `EXPIRED` (a cancelled pair ends `CANCELED`), both fills arrived as events and nothing stayed open. It triggered at 35827.57 and sold at 35781.5, 0.13% lower. Not seen yet: a take filling, a partial fill.
 
