@@ -1,0 +1,136 @@
+# Unified spot trading: staged plan for all exchanges (TREX-1)
+
+Status: stage 0 is done, nothing else is built. The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
+
+## Goal
+
+A program written once against `base` can trade spot on any supported exchange, against its test network, its production, or an in-memory simulator, by choosing an implementation. The SDK talks to exchanges. It holds no strategy, money management or risk policy: those belong to the program that uses it.
+
+## Where the SDK is today
+
+| Area | State |
+|---|---|
+| Binance | spot create/cancel, futures, wallet, market and user streams |
+| Bybit, OKX, WhiteBIT | wallet balances only |
+| KuCoin, Gate, Bitget, MEXC | no module |
+| Tests | few; until stage 0 the build picked a test runner too old for JUnit 5 and CI only compiled |
+
+## Critical problems
+
+Each can lose money, leave a position without an exit, or leak a key.
+
+| # | Problem | Effect on a trading program | Fix | Stage |
+|---|---|---|---|---|
+| R1 | `BinanceUserDataStream` uses a spot listenKey; Binance [retired it on 2026-02-20](https://developers.binance.com/docs/binance-spot-api-docs) | no fill ever arrives: no exit is placed, the same coin can be bought again | user data subscription of the WebSocket API | 2 |
+| R2 | `TradingClientSettings` is `@Data`: `toString()` prints the secret key and passphrase | one log line leaks the account | left out of `toString` and JSON (done); a new `ApiCredentials` comes with the contract | 0, 1 |
+| R3 | user stream turns an unreadable number into `0.0` and only logs handler errors | a fill of zero, or a fill silently dropped | fail loudly: the error reaches the caller, no default numbers | 2 |
+| R4 | streams have no reconnect, gap signal or staleness check | events lost without anyone knowing; decisions on a dead price | reconnect with backoff, `Disconnected`/`Resynced` events, watchdog; the caller re-reads orders after a resync | 1-2 |
+| R5 | a timeout after sending an order says nothing about the order | a retry buys twice | a client order id is mandatory; `OutcomeUnknownException`; look the order up before any retry; no automatic retry of writes | 1 |
+| R6 | no tick, step or minimum order for spot | orders rejected; a position that fell below the minimum cannot be sold | `InstrumentRules` with rounding helpers; the caller sizes buys so that the exit stays above the minimum | 1-2 |
+| R7 | a fee can be taken in the bought coin | selling the bought quantity is rejected, the exit is missing | `Fill` carries fee and fee asset; sell what the balance holds, rounded down to the step | 1 |
+| R8 | exchanges differ in what protects a position; some conditional orders lock the coins, some have no spot OCO | take and stop cannot both rest; a stop assumed to exist does not | `Capabilities` states it; no silent emulation | 1, per exchange |
+| R9 | a stop-limit is skipped when the price jumps past its limit | the loss is not stopped in the crash it was meant for | offer stop-market where it exists, else a wide limit; report a triggered, unfilled stop | per exchange |
+| R10 | no rate limiting | HTTP 429, then an IP ban that also cuts public market data for every program on that address | limiter per exchange and key, honour `Retry-After` | 1 |
+| R11 | no server time offset | a drifting clock rejects every signed request, exits included | offset from server time, refreshed | 1 |
+| R12 | nothing separates test from production; clients default to production | test code places real orders | `Environment` is a required argument of the new API, no default | 1 |
+| R13 | `queryAllOrdersForSymbol` calls `myTrades` and maps trades as orders | state rebuilt after a restart is wrong | new queries; fix or deprecate the old method | 2 |
+| R14 | Bybit, OKX, WhiteBIT services read the body without checking the HTTP status | an error page can read as an empty balance | the shared transport checks status and error codes | 1 |
+| R15 | a symbol can be halted or delisted | orders rejected, position stuck | `InstrumentRules.status` | 1 |
+| R16 | rebuilding a `-SNAPSHOT` replaces the jar in `~/.m2` under programs running from it | a running program fails on the next class it loads | work under a new version, `0.2.0-SNAPSHOT`; programs run from their own copy of the jars | 0 |
+
+## Design: one contract, one adapter per exchange
+
+```
+base      spot contract (below), errors, shared HTTP/WebSocket transport, contract tests
+simulator in-memory exchange implementing the contract: local tests without network or money
+binance, bybit, okx, whitebit, kucoin, gate, bitget, mexc: one adapter each
+```
+
+```java
+public interface SpotExchange extends AutoCloseable {
+  ExchangeId id();
+  Capabilities capabilities();
+  Instruments instruments();                // rules per instrument, server time
+  SpotAccount account();                    // balances, fills
+  SpotOrders orders();                      // place, cancel, get by client id, open orders
+  OrderEvents events();                     // order updates, fills, connection state
+  Optional<ProtectiveOrders> protection();  // stop or OCO, only where the exchange has it
+}
+```
+
+Rules of the contract:
+
+- `Instrument(base, quote)`, never an exchange's string: the adapter writes `BTCUSDT`, `BTC-USDT` or `BTC_USDT`.
+- Prices, quantities and fees are `BigDecimal`. Market data streams keep `double`.
+- Enums for side, order type, time in force and status; an unknown value from an exchange is an error, not a guess.
+- One exception tree under `TradingException`: insufficient balance, rejected by rules, duplicate id, unknown order, rate limited, authentication, outcome unknown.
+- Events may repeat or arrive late: each fill has a trade id and the order's cumulative quantity.
+- Credentials are passed in by the caller. The SDK reads no environment variables and logs no secrets, signatures or signed URLs.
+- Thread safety and the callback thread are stated in Javadoc.
+
+**Shared transport** (`java.net.http` and Jackson, no new dependency): timeouts, status checks, limiter, clock offset, redaction, WebSocket keep-alive and rotation. Each adapter adds only a `RequestSigner`, the endpoints and the mapping.
+
+For Binance spot, this replaces `binance-connector-java` 3.4.1 in the new code. The alternative, upgrading the connector, keeps a second error and transport model for one exchange. Futures code is not touched.
+
+**Compatibility.** The new contract stands beside the existing interfaces. `TradingServiceSpot`, `MarketDataStream`, `MarketDataProvider`, `AccountService`, `JsonUtils` and `TradingException` keep their signatures; old spot classes are deprecated once their replacement passes the contract tests.
+
+## Exchanges
+
+| Exchange | Test environment | Client order id | Order events | Protection of a position | Symbol |
+|---|---|---|---|---|---|
+| Binance | [testnet](https://developers.binance.com/docs/binance-spot-api-docs/testnet/general-info) | `newClientOrderId` | WebSocket API subscription | OCO | `BTCUSDT` |
+| Bybit | testnet | `orderLinkId`, 36 chars | private [order stream](https://bybit-exchange.github.io/docs/v5/websocket/private/order) | spot TP/SL, locks the coins before the trigger; OCO | `BTCUSDT` |
+| OKX | demo trading (not verified) | `clOrdId` | private channel | algo orders incl. OCO ([docs](https://www.okx.com/docs-v5/en/)) | `BTC-USDT` |
+| KuCoin | sandbox (current state not verified) | `clientOid` | private channel | [stop orders](https://www.kucoin.com/docs-new/rest/spot-trading/orders/add-stop-order), funds not locked before the trigger; OCO not verified | `BTC-USDT` |
+| MEXC | none found | not verified | listenKey, [protobuf stream](https://www.mexc.com/api-docs/spot-v3/websocket-user-data-streams/) | not verified | `BTCUSDT` |
+| Bitget | [demo](https://www.bitget.com/api-doc/uta/guide), header `paptrading: 1` | `clientOid` | not verified | plan and TP/SL orders | `BTCUSDT` |
+| Gate | not verified | `text` | [`spot.orders`](https://www.gate.com/docs/developers/apiv4/ws/en/) | price-triggered orders | `BTC_USDT` |
+| WhiteBIT | none found | `clientOrderId` | [`ordersPending`](https://docs.whitebit.com/guides/market-maker-integration) | stop-limit; [no spot OCO](https://docs.whitebit.com/concepts/order-types) | `BTC_USDT` |
+
+Signing differs (HMAC-SHA256 hex or base64, SHA512, passphrase); each adapter confirms its own at the start of its stage.
+
+## Stages
+
+Each stage is one or more `feat/TREX-<n>` branches, ends green in CI, and can be released without the later ones.
+
+**Stage 0 - safety of what exists (done).** R2; version `0.2.0-SNAPSHOT`; test runner pinned and CI runs `mvn verify`; README no longer promises what is missing. No release to Maven Central before stage 3 (`release.yml` publishes on every GitHub release).
+
+**Stage 1 - exchange-independent core.** Contract, exceptions, transport, rounding helpers, `simulator` (partial fills, rejects, duplicate and late events, disconnects), contract test suite published as a test jar.
+Done when: the simulator passes the whole suite.
+
+**Stage 2 - Binance, the reference adapter.** In this order, each step useful and harmless on its own: public (instruments, time) -> signed reads (balances, open orders, fills) -> `testOrder` -> place, cancel, query -> event stream -> OCO.
+Done when: the contract suite passes on recorded responses, and on testnet a buy is placed, filled, reported and protected, and survives a forced disconnect.
+
+**Stage 3 - first real consumer.** A program runs on testnet for several days on stage 2. What it finds is fixed here before anything is copied to seven more adapters.
+
+**Stages 4-10 - one exchange each**, same checklist:
+
+1. instruments and time;
+2. signed reads;
+3. orders with client id;
+4. event stream with reconnect;
+5. protection, or its absence in `Capabilities`;
+6. contract suite on recorded responses (responses stripped of keys and account data);
+7. test environment run where one exists; where none does, smallest real orders, placed by the account owner.
+
+| Stage | Exchange | Why this place |
+|---|---|---|
+| 4 | Bybit | module and testnet exist, signing close to Binance |
+| 5 | OKX | module exists; first passphrase and base64 signing |
+| 6 | KuCoin | stops lock no funds; reuses OKX-style signing |
+| 7 | MEXC | protobuf stream, no test environment found |
+| 8 | Bitget | demo environment, reuses passphrase signing |
+| 9 | Gate | SHA512 signing |
+| 10 | WhiteBIT | no spot OCO and no test environment found |
+
+The order follows effort and risk; a consumer's need can move an exchange forward, stages 0-3 stay first.
+
+## Tests
+
+- Unit tests per mapper and signer, with the exchanges' published signing examples.
+- The contract suite for every adapter and the simulator: same behaviour, same errors.
+- `@Tag("testnet")` tests, off by default, keys from the developer's environment, refusing `Environment.PRODUCTION`.
+
+## Keys (for users of the SDK)
+
+Trade permission only, no withdrawals, IP allow-list, a separate sub-account per program: two programs on one balance disturb each other's orders.

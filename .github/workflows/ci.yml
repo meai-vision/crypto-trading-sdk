@@ -21,4 +21,4 @@ jobs:
           cache: maven
 
       - name: Build with Maven
-        run: mvn clean compile
+        run: mvn --batch-mode clean verify
