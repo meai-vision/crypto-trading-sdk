@@ -131,9 +131,15 @@ Not covered, and left to stage 3: a take or a stop actually triggering and filli
 
 **Stage 3 - first real consumer.** A program runs on testnet for several days on stage 2. What it finds is fixed here before anything is copied to seven more adapters.
 
-State (TREX-4): the program is the `soak` module (not published). It passes its scenarios on the simulator, and its read-only mode runs against the testnet. **The days-long run with orders has not been made yet.** Each cycle buys (at once, or on a dip or a rise), puts a take and a stop close to the entry, waits, sells what is left, and checks against the exchange's records that nothing stayed open or unsold and that every fill arrived as an event.
+State (TREX-4): the program is the `soak` module (not published). It passes its scenarios on the simulator, and its read-only mode runs against the testnet. **A run of about two hours with orders has been made (below); the days-long one has not.** Each cycle buys (at once, or on a dip or a rise), puts a take and a stop close to the entry, waits, sells what is left, and checks against the exchange's records that nothing stayed open or unsold and that every fill arrived as an event.
 
 First cycle on the testnet (2026-12-22): the pair was refused because the spread (about 0.3%) was wider than the distance of the stop from the purchase price; the program sold at once and left nothing open (R21). The distances are now taken from the purchase and the last price.
+
+Run on the testnet on 2026-12-22, 15:23-17:25 UTC, 43 cycles: 14 closed by the take, 19 by the stop, 9 with the pair refused, 1 never entered. No fill failed to arrive as an event, no order was left open, nothing sellable was left unsold; 9 cycles had partial fills.
+
+- **Refused pairs** (`-2010`, the prices' relationship): in 7 of the 9 the position was then sold below the intended stop, so the price had left the range between reading it and placing the pair. The program sold at once.
+- **Stops slipped** by 0.3% (median) and by up to 14.6%: the testnet's book is thin.
+- **The reported result understates.** The journal says -23.5 USDT, but it counts only money: the coins kept by each cycle (the fee is taken in the bought coin, and the rest is rounded down to the step) are about 14.4 USDT of that at the sale prices.
 
 Next cycle, with that fix: the pair was accepted, **the stop triggered and filled**, the take ended `EXPIRED` (a cancelled pair ends `CANCELED`), both fills arrived as events and nothing stayed open. It triggered at 35827.57 and sold at 35781.5, 0.13% lower. Not seen yet: a take filling, a partial fill.
 
