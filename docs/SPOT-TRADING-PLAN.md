@@ -46,6 +46,9 @@ Each can lose money, leave a position without an exit, or leak a key.
 | R25 | OKX accepts a client order id again once the earlier order is closed | a resend after a lost answer buys twice | never resend: look the id up first (as everywhere) | caller |
 | R26 | OKX keeps a conditional order apart; the order it makes has its own identity | a stop's fill is not recognised as the stop's | the adapter maps it back to the caller's id in events, lookups and past trades; **confirm on demo** | 5 |
 | R27 | OKX reports nothing on the stream adapted here while a conditional order waits or when it fails to fire | a program believes it has a stop that is gone | check stops with `find`; the `orders-algo` channel is still to be added | 5 |
+| R28 | KuCoin has no test network | the first run with an account is with real money | `open(TEST)` throws; verify with the smallest orders, by the account's owner | 6 |
+| R29 | KuCoin does not document which order a fired stop becomes | a program cannot tell whether its stop sold | conditional orders are not offered until seen on a real account | 6 |
+| R30 | KuCoin keeps cancelled orders 2 days and filled ones 7 days | an old order looks as if it never existed | keep your own record; do not resend on "not found" long after | caller |
 | R16 | rebuilding a `-SNAPSHOT` replaces the jar in `~/.m2` under programs running from it | a running program fails on the next class it loads | work under a new version, `0.2.0-SNAPSHOT`; programs run from their own copy of the jars | 0 |
 
 ## Design: one contract, one adapter per exchange
@@ -93,7 +96,7 @@ For Binance spot, this replaces `binance-connector-java` 3.4.1 in the new code. 
 | Binance | [testnet](https://developers.binance.com/docs/binance-spot-api-docs/testnet/general-info) | `newClientOrderId` | WebSocket API subscription | OCO | `BTCUSDT` |
 | Bybit | testnet | `orderLinkId`, 36 chars | private [order stream](https://bybit-exchange.github.io/docs/v5/websocket/private/order) | conditional orders that lock nothing; **no pair of take and stop for coins already held** (TP/SL only attaches to a limit buy) | `BTCUSDT` |
 | OKX | demo trading (public calls and stream checked) | `clOrdId`, unique only among open orders | private `orders` channel | trigger orders (`order-algo`); OCO exists but has **one** client id for both legs, so it is not offered yet | `BTC-USDT` |
-| KuCoin | sandbox (current state not verified) | `clientOid` | private channel | [stop orders](https://www.kucoin.com/docs-new/rest/spot-trading/orders/add-stop-order), funds not locked before the trigger; OCO not verified | `BTC-USDT` |
+| KuCoin | **none** | `clientOid` | private channel (token per connection) | plain orders only for now: what a fired stop becomes is undocumented | `BTC-USDT` |
 | MEXC | none found | not verified | listenKey, [protobuf stream](https://www.mexc.com/api-docs/spot-v3/websocket-user-data-streams/) | not verified | `BTCUSDT` |
 | Bitget | [demo](https://www.bitget.com/api-doc/uta/guide), header `paptrading: 1` | `clientOid` | not verified | plan and TP/SL orders | `BTCUSDT` |
 | Gate | not verified | `text` | [`spot.orders`](https://www.gate.com/docs/developers/apiv4/ws/en/) | price-triggered orders | `BTC_USDT` |
@@ -143,6 +146,8 @@ Shared by the adapters from this stage on: `StreamedOrderEvents`, `Hmac`, and in
 **Stage 5 - OKX (TREX-6).** Built: `okx` module, package `spot`, for a trading account in Spot mode. The contract suite passes against a fake; public calls, the stream's ping and a refused login were run against OKX. **Nothing has been run with an account yet.** The official documentation could only be read in part, so the fake encodes these assumptions, to be confirmed with a demo key: the shape of algo order answers (`state`, `ordIdList`), the error code of an algo order that does not exist, `algoClOrdId` and `fillFee` on the `orders` channel, `tgtCcy` on trigger orders, whether a waiting trigger order locks funds. `conditionalLocksFunds` is reported false until known. A post-only order cannot wait for a price (`NotSupportedException`).
 
 Proposed change to the contract, not done: let an exchange name a take and stop pair by one id (leg ids derived from it). Without it OKX's OCO, and probably other exchanges' pairs, cannot be offered.
+
+**Stage 6 - KuCoin (TREX-7).** Built: `kucoin` module (new), high frequency spot endpoints. Plain orders (market, limit, post-only), balances, past trades and the order stream; the contract suite passes against a fake; server time and symbol rules were read from KuCoin. **Nothing has been run with an account** and there is no test network. Assumptions to confirm: wording of the "order does not exist" refusal, pagination of `hf/fills`, `GET /api/v1/hf/orders/{orderId}`. A push of a match carries no fee, so the adapter reads the trade from the list before reporting it.
 
 **Stages 4-10 - one exchange each**, same checklist:
 
