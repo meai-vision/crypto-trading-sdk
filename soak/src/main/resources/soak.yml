@@ -3,7 +3,8 @@ base: BTC
 quote: USDT
 # money spent by one entry, in the quote asset
 orderValue: 15
-# distance of the take and the stop from the entry price, in percent; close, so that one of them is reached soon
+# distance of the take and the stop from the entry and the last price, in percent; close, so that one of them is
+# reached soon
 takePercent: 0.15
 stopPercent: 0.15
 # distance of a conditional entry's trigger from the price, in percent

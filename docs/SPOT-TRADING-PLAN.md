@@ -40,6 +40,7 @@ Each can lose money, leave a position without an exit, or leak a key.
 | R18 | an exchange accepts a client id again once its order is closed | a resend after a lost answer buys twice | never resend before `find` answered; the simulator accepts reused ids too | caller |
 | R19 | a 429 for too many orders pauses every call of the adapter for `Retry-After` | cancels and exits wait as well | stay far below the order limit; a separate limiter for orders if a program gets near it | 3 |
 | R20 | reading history can spend the minute's request weight | an exit waits up to a minute | Binance ids of past orders are read a thousand at a time (done) | 2 |
+| R21 | a take and stop pair is refused when the last price is already outside it (a gap or a wide spread after the buy) | the position has no exit at all | the caller checks the prices against the last trade and, when refused, sells at once | caller |
 | R16 | rebuilding a `-SNAPSHOT` replaces the jar in `~/.m2` under programs running from it | a running program fails on the next class it loads | work under a new version, `0.2.0-SNAPSHOT`; programs run from their own copy of the jars | 0 |
 
 ## Design: one contract, one adapter per exchange
@@ -131,6 +132,8 @@ Not covered, and left to stage 3: a take or a stop actually triggering and filli
 **Stage 3 - first real consumer.** A program runs on testnet for several days on stage 2. What it finds is fixed here before anything is copied to seven more adapters.
 
 State (TREX-4): the program is the `soak` module (not published). It passes its scenarios on the simulator, and its read-only mode runs against the testnet. **The days-long run with orders has not been made yet.** Each cycle buys (at once, or on a dip or a rise), puts a take and a stop close to the entry, waits, sells what is left, and checks against the exchange's records that nothing stayed open or unsold and that every fill arrived as an event.
+
+First cycle on the testnet (2026-12-22): the pair was refused because the spread (about 0.3%) was wider than the distance of the stop from the purchase price; the program sold at once and left nothing open (R21). The distances are now taken from the purchase and the last price.
 
 Found while writing it: the contract has no current price, so a program needs its own source to size an order or set a trigger (`PriceSource` in `soak`). Open question: should `Instruments` offer the last price, or does this stay with market data?
 

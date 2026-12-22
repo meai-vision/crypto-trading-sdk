@@ -133,6 +133,23 @@ class SoakRunnerTest {
   }
 
   @Test
+  void theTakeAndStopAreAcceptedWhenTheLastPriceIsAwayFromThePurchase() throws IOException {
+    timer.after(
+        Duration.ofMinutes(1),
+        () -> {
+          trade("100.1", "1");
+          trade("99.5", "1");
+        });
+    timer.after(Duration.ofMinutes(2), () -> trade("101", "1"));
+
+    runner.cycle(EntryKind.ON_RISE);
+
+    assertFinished("TAKE");
+    assertEquals(0, journal.findings(), this::journalText);
+    assertNothingIsLeft();
+  }
+
+  @Test
   void refusedProtectionIsSoldAtOnce() throws IOException {
     timer.after(
         Duration.ofMinutes(1),

@@ -13,6 +13,7 @@ import com.meaivision.trading.base.spot.model.SpotOrderStatus;
 import com.meaivision.trading.base.spot.model.Trigger;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -106,11 +107,19 @@ final class TradeCycle {
     };
   }
 
+  /*
+   * The distances are taken from the purchase and from the last price, whichever is farther out. An
+   * exchange accepts the pair only while the last trade lies between the two, and a purchase at the
+   * asking price can be further from it than the distances: the testnet's spread is.
+   */
   private Exit protectAndWait(Cycle cycle, InstrumentRules rules) {
     BigDecimal entryPrice = averagePrice(orders.fills(cycle), Side.BUY);
-    BigDecimal take = rules.roundPrice(moved(entryPrice, settings.takePercent()), RoundingMode.UP);
+    BigDecimal last = prices.lastPrice(settings.instrument());
+    BigDecimal take =
+        rules.roundPrice(moved(entryPrice.max(last), settings.takePercent()), RoundingMode.UP);
     BigDecimal stop =
-        rules.roundPrice(moved(entryPrice, settings.stopPercent().negate()), RoundingMode.DOWN);
+        rules.roundPrice(
+            moved(entryPrice.min(last), settings.stopPercent().negate()), RoundingMode.DOWN);
     BigDecimal quantity = rules.roundQuantityDown(orders.held(cycle));
     if (quantity.compareTo(rules.minSellableQuantity(stop)) < 0) {
       journal.finding(cycle, "too little was bought to be protected: " + quantity);
@@ -122,7 +131,8 @@ final class TradeCycle {
     journal.note(
         cycle,
         "protect",
-        Map.of("bought", entryPrice, "quantity", quantity, "take", take, "stop", stop));
+        Map.of(
+            "bought", entryPrice, "last", last, "quantity", quantity, "take", take, "stop", stop));
     try {
       orders.protect(cycle, exit);
     } catch (OrderRejectedException e) {
@@ -159,7 +169,7 @@ final class TradeCycle {
     return timer.stopRequested() ? Exit.STOPPED : Exit.TIMED_OUT;
   }
 
-  private void awaitUntil(java.time.Duration patience, BooleanSupplier condition) {
+  private void awaitUntil(Duration patience, BooleanSupplier condition) {
     Instant deadline = timer.now().plus(patience);
     while (!condition.getAsBoolean() && !timer.stopRequested() && timer.now().isBefore(deadline)) {
       timer.sleep(settings.poll());
