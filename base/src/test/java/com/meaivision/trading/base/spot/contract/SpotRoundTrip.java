@@ -63,7 +63,11 @@ public final class SpotRoundTrip {
     restAndCancel(quantity, below);
     boolean waits = exchange.capabilities().conditionalMarket();
     if (waits) {
-      conditionalBuy(quantity, below);
+      try {
+        conditionalBuy(quantity, below);
+      } catch (NotSupportedException e) {
+        report.accept("no purchase on a fall here: " + e.getMessage());
+      }
     }
     BigDecimal held =
         rules.roundQuantityDown(
