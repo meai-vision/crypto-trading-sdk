@@ -95,10 +95,11 @@ BINANCE_TESTNET_API_KEY=
 BINANCE_TESTNET_SECRET_KEY=
 ```
 
-Read-only check (signed reads and the event stream; places nothing):
+Checks that place nothing: signed reads and the event stream, validation of the parameters of each kind of order
+(`/api/v3/order/test`), and the stream coming back after a cut and after silence (over a minute):
 
 ```bash
-set -a && . ~/.config/tradex/binance-testnet.env && set +a && mvn verify -Dtest=BinanceTestnetAccountTest -Dsurefire.failIfNoSpecifiedTests=false
+set -a && . ~/.config/tradex/binance-testnet.env && set +a && mvn verify -Dtest='BinanceTestnet*CheckTest,BinanceTestnetAccountTest,BinanceTestnetStreamTest' -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 Round trip (places orders, so it also needs `BINANCE_TESTNET_ORDERS=true`): it buys and sells a little BTC with play

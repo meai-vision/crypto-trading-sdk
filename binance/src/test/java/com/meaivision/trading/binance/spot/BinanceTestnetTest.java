@@ -30,7 +30,7 @@ class BinanceTestnetTest {
     }
   }
 
-  private static BigDecimal lastPrice() throws IOException, InterruptedException {
+  static BigDecimal lastPrice() throws IOException, InterruptedException {
     URI ticker =
         BinanceEndpoints.of(Environment.TEST).rest().resolve("/api/v3/ticker/price?symbol=BTCUSDT");
     try (HttpClient client = HttpClient.newHttpClient()) {
