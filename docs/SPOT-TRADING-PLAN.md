@@ -135,6 +135,8 @@ State (TREX-4): the program is the `soak` module (not published). It passes its 
 
 First cycle on the testnet (2026-12-22): the pair was refused because the spread (about 0.3%) was wider than the distance of the stop from the purchase price; the program sold at once and left nothing open (R21). The distances are now taken from the purchase and the last price.
 
+Next cycle, with that fix: the pair was accepted, **the stop triggered and filled**, the take ended `EXPIRED` (a cancelled pair ends `CANCELED`), both fills arrived as events and nothing stayed open. It triggered at 35827.57 and sold at 35781.5, 0.13% lower. Not seen yet: a take filling, a partial fill.
+
 Found while writing it: the contract has no current price, so a program needs its own source to size an order or set a trigger (`PriceSource` in `soak`). Open question: should `Instruments` offer the last price, or does this stay with market data?
 
 **Stages 4-10 - one exchange each**, same checklist:
