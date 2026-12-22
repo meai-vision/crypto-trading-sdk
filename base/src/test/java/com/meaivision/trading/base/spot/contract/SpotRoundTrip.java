@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.meaivision.trading.base.spot.OrderEventListener;
 import com.meaivision.trading.base.spot.ProtectiveOrders;
 import com.meaivision.trading.base.spot.SpotExchange;
+import com.meaivision.trading.base.spot.exception.NotSupportedException;
 import com.meaivision.trading.base.spot.model.ClientOrderId;
 import com.meaivision.trading.base.spot.model.Fill;
 import com.meaivision.trading.base.spot.model.Instrument;
@@ -64,7 +65,9 @@ public final class SpotRoundTrip {
     if (waits) {
       conditionalBuy(quantity, below);
     }
-    BigDecimal held = rules.roundQuantityDown(buy(quantity));
+    BigDecimal held =
+        rules.roundQuantityDown(
+            buy(quantity, rules.roundPrice(times(price, "1.01"), RoundingMode.UP)));
     if (exchange.protection().isPresent()) {
       protectAndWithdraw(held, above, below);
     } else if (waits) {
@@ -125,17 +128,22 @@ public final class SpotRoundTrip {
   }
 
   /** Buys at the market and returns what the account received. */
-  private BigDecimal buy(BigDecimal quantity) {
+  /** At market, or where that cannot be asked for in coins, at a price sure to be met at once. */
+  private BigDecimal buy(BigDecimal quantity, BigDecimal ceiling) {
     NewOrder order = NewOrder.market(instrument, Side.BUY, quantity, ClientOrderId.random());
-    exchange.orders().place(order);
-    await(
-        "the whole buy is reported",
-        () -> reportedAs(order.clientOrderId(), SpotOrderStatus.FILLED));
+    try {
+      exchange.orders().place(order);
+    } catch (NotSupportedException e) {
+      order = NewOrder.limit(instrument, Side.BUY, quantity, ceiling, ClientOrderId.random());
+      exchange.orders().place(order);
+    }
+    ClientOrderId bought = order.clientOrderId();
+    await("the whole buy is reported", () -> reportedAs(bought, SpotOrderStatus.FILLED));
     BigDecimal received =
         events.stream()
             .filter(event -> event instanceof OrderEvent.Filled)
             .map(event -> ((OrderEvent.Filled) event).fill())
-            .filter(fill -> fill.clientOrderId().equals(order.clientOrderId()))
+            .filter(fill -> fill.clientOrderId().equals(bought))
             .map(Fill::netQuantity)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
     report.accept("bought " + quantity + ", received " + received);

@@ -121,6 +121,8 @@ class MexcSpotExchangeTest {
 
   @Test
   void pastTradesBeyondOneAnswerAreAllRead() {
+    // looking each of so many orders up by id would take the allowance of minutes
+    mexc.nameTrades();
     mexc.market.deposit("USDT", new BigDecimal("10000"));
     for (int i = 0; i < 1100; i++) {
       mexc.market

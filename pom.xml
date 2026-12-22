@@ -36,6 +36,7 @@
     <module>okx</module>
     <module>kucoin</module>
     <module>mexc</module>
+    <module>bitget</module>
   </modules>
 
   <dependencies>

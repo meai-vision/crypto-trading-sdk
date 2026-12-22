@@ -149,6 +149,12 @@ With `OKX_DEMO_ORDERS=true` it also places orders with play money.
 
 **MEXC has no test network**, so every call with keys touches real money. Its API places no conditional orders: there is no stop on the exchange.
 
+### Bitget spot (not yet run with an account)
+
+`bitget` module, package `com.meaivision.trading.bitget.spot`, classic account: `BitgetSpotExchange.open(Environment.PRODUCTION, credentials)`.
+
+Only real money (`TEST` is refused). Market buys are not offered (Bitget sizes them in money); no conditional orders.
+
 ## 📋 Prerequisites
 
 Before you begin, ensure you have met the following requirements:
