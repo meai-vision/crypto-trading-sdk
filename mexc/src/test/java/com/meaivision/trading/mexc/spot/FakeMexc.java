@@ -54,6 +54,7 @@ final class FakeMexc implements AutoCloseable {
   private final FakeVenueServer server;
   private boolean hideOrders;
   private boolean refuseSubscription;
+  private boolean namesInTrades;
   private String streamKey;
 
   FakeMexc(BigDecimal price) {
@@ -94,6 +95,11 @@ final class FakeMexc implements AutoCloseable {
   /** Orders are taken but cannot be looked up, as for a moment on the real exchange. */
   void hideOrders() {
     hideOrders = true;
+  }
+
+  /** The list of trades may or may not carry the caller's id. */
+  void nameTrades() {
+    namesInTrades = true;
   }
 
   void refuseSubscription() {
@@ -359,7 +365,7 @@ final class FakeMexc implements AutoCloseable {
     item.put("id", fill.tradeId());
     item.put("orderId", fill.exchangeOrderId());
     // as the documented sample: no client id in the list of trades
-    item.put("clientOrderId", null);
+    item.put("clientOrderId", namesInTrades ? fill.clientOrderId().value() : null);
     item.put("isBuyer", fill.side() == Side.BUY);
     item.put("price", fill.price().toPlainString());
     item.put("qty", fill.quantity().toPlainString());

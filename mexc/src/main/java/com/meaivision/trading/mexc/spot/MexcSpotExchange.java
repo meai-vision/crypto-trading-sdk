@@ -3,6 +3,7 @@ package com.meaivision.trading.mexc.spot;
 import com.meaivision.trading.base.spot.Instruments;
 import com.meaivision.trading.base.spot.OrderEvents;
 import com.meaivision.trading.base.spot.ProtectiveOrders;
+import com.meaivision.trading.base.spot.ReadBack;
 import com.meaivision.trading.base.spot.SpotAccount;
 import com.meaivision.trading.base.spot.SpotExchange;
 import com.meaivision.trading.base.spot.SpotOrders;
@@ -76,7 +77,8 @@ public final class MexcSpotExchange implements SpotExchange {
             scheduler,
             signer != null,
             instruments,
-            orders);
+            orders,
+            new ReadBack(pause));
   }
 
   /**

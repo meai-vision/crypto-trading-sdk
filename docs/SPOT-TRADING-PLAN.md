@@ -52,6 +52,8 @@ Each can lose money, leave a position without an exit, or leak a key.
 | R31 | MEXC does not say it refuses a client id used before | a repeated call buys twice | the adapter looks the id up before sending; two programs sending one id at once are not caught | 7 |
 | R32 | MEXC places no conditional orders and has no test network | a stop exists only while the program runs; the first run is with real money | `Capabilities` says none; `open(TEST)` throws | caller |
 | R33 | MEXC lists a month of trades and a week of orders | older history looks absent | keep your own record | caller |
+| R34 | Bitget sizes a market buy in money, the SDK in coins | a different quantity is bought than was asked | market buys are refused (`NotSupportedException`); use a limit order that fills at once | 8 |
+| R35 | Bitget's demo trading is not confirmed for spot | a "test" run could reach the real market | `open(TEST)` throws | 8 |
 | R16 | rebuilding a `-SNAPSHOT` replaces the jar in `~/.m2` under programs running from it | a running program fails on the next class it loads | work under a new version, `0.2.0-SNAPSHOT`; programs run from their own copy of the jars | 0 |
 
 ## Design: one contract, one adapter per exchange
@@ -101,7 +103,7 @@ For Binance spot, this replaces `binance-connector-java` 3.4.1 in the new code. 
 | OKX | demo trading (public calls and stream checked) | `clOrdId`, unique only among open orders | private `orders` channel | trigger orders (`order-algo`); OCO exists but has **one** client id for both legs, so it is not offered yet | `BTC-USDT` |
 | KuCoin | **none** | `clientOid` | private channel (token per connection) | plain orders only for now: what a fired stop becomes is undocumented | `BTC-USDT` |
 | MEXC | **none** | `newClientOrderId`, a repeat is not documented as refused | private stream in protocol buffers, opened with a listen key | **none** in the API | `BTCUSDT` |
-| Bitget | [demo](https://www.bitget.com/api-doc/uta/guide), header `paptrading: 1` | `clientOid` | not verified | plan and TP/SL orders | `BTCUSDT` |
+| Bitget | demo trading not confirmed for spot | `clientOid`, refusal of a repeat not documented | private `orders` and `fill` channels | plain orders only for now; **a market buy is sized in money** | `BTCUSDT` |
 | Gate | not verified | `text` | [`spot.orders`](https://www.gate.com/docs/developers/apiv4/ws/en/) | price-triggered orders | `BTC_USDT` |
 | WhiteBIT | none found | `clientOrderId` | [`ordersPending`](https://docs.whitebit.com/guides/market-maker-integration) | stop-limit; [no spot OCO](https://docs.whitebit.com/concepts/order-types) | `BTC_USDT` |
 
@@ -153,6 +155,8 @@ Proposed change to the contract, not done: let an exchange name a take and stop 
 **Stage 6 - KuCoin (TREX-7).** Built: `kucoin` module (new), high frequency spot endpoints. Plain orders (market, limit, post-only), balances, past trades and the order stream; the contract suite passes against a fake; server time and symbol rules were read from KuCoin. **Nothing has been run with an account** and there is no test network. Assumptions to confirm: wording of the "order does not exist" refusal, pagination of `hf/fills`, `GET /api/v1/hf/orders/{orderId}`. A push of a match carries no fee, so the adapter reads the trade from the list before reporting it.
 
 **Stage 7 - MEXC (TREX-8).** Built: `mexc` module (new). Plain orders, balances, past trades, private stream; the contract suite passes against a fake; server time and symbol rules were read from MEXC. **Nothing has been run with an account** and there is no test network. To confirm: a market buy sized by `quantity` (the documentation only describes it for sales), which field of the order push holds the order id, the signature on the listen key calls. The stream transport now passes binary frames to listeners that ask for them.
+
+**Stage 8 - Bitget (TREX-9).** Built: `bitget` module (new), classic account. Limit orders and market sales, balances, past trades, private stream; the contract suite passes against a fake. **The least verified adapter so far:** Bitget's own pages gave little, so paths and fields come from the ccxt library's source. **Nothing has been run with an account.** Bitget calls the classic account "maintenance only"; a Unified Trading Account adapter may be needed. Shared from this stage: `ReadBack` and `RecentMap`, used by the adapters of stages 4-7 too.
 
 **Stages 4-10 - one exchange each**, same checklist:
 

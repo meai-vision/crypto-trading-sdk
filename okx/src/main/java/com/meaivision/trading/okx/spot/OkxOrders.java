@@ -4,6 +4,7 @@ import static com.meaivision.trading.base.util.JsonFields.optional;
 import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.meaivision.trading.base.spot.ReadBack;
 import com.meaivision.trading.base.spot.SpotOrders;
 import com.meaivision.trading.base.spot.exception.OrderRejectedException;
 import com.meaivision.trading.base.spot.exception.OutcomeUnknownException;
@@ -17,14 +18,12 @@ import com.meaivision.trading.base.spot.model.SpotOrderStatus;
 import com.meaivision.trading.base.spot.model.Trigger;
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 /**
  * OKX only acknowledges an order or a cancellation and carries it out afterwards, so what became of
@@ -33,19 +32,17 @@ import java.util.function.Predicate;
 final class OkxOrders implements SpotOrders {
 
   static final int PAGE = 100;
-  private static final int LOOKUPS = 10;
-  private static final Duration BETWEEN_LOOKUPS = Duration.ofMillis(200);
 
   private final OkxApi api;
   private final OkxInstruments instruments;
   private final OkxAlgoOrders algos;
-  private final Consumer<Duration> pause;
+  private final ReadBack readBack;
 
   OkxOrders(OkxApi api, OkxInstruments instruments, OkxAlgoOrders algos, Consumer<Duration> pause) {
     this.api = api;
     this.instruments = instruments;
     this.algos = algos;
-    this.pause = pause;
+    this.readBack = new ReadBack(pause);
   }
 
   @Override
@@ -68,7 +65,7 @@ final class OkxOrders implements SpotOrders {
           Map.of("instId", OkxOrderMapper.instId(instrument), "ordId", open.exchangeOrderId()),
           data -> data);
     }
-    return afterCancel(instrument, clientOrderId);
+    return readBack.cancelled(clientOrderId, () -> find(instrument, clientOrderId));
   }
 
   @Override
@@ -107,16 +104,14 @@ final class OkxOrders implements SpotOrders {
     String orderId =
         api.post(
             "/api/v5/trade/order", OkxOrderMapper.body(order), data -> text(data.path(0), "ordId"));
-    return await(order.instrument(), order.clientOrderId(), listed -> true)
-        .orElseGet(() -> accepted(order, orderId));
+    return readBack.placed(order, orderId, () -> find(order.instrument(), order.clientOrderId()));
   }
 
   private Order placeWaiting(NewOrder order) {
     requireNotReached(order);
     String algoId = algos.place(order);
     Order placed =
-        await(order.instrument(), order.clientOrderId(), listed -> true)
-            .orElseGet(() -> accepted(order, algoId));
+        readBack.placed(order, algoId, () -> find(order.instrument(), order.clientOrderId()));
     if (placed.status() == SpotOrderStatus.REJECTED) {
       throw new OrderRejectedException("OKX could not carry out " + order.clientOrderId());
     }
@@ -153,28 +148,6 @@ final class OkxOrders implements SpotOrders {
       throw new OrderRejectedException(
           "The price passed the trigger while the order was placed; it was cancelled");
     }
-  }
-
-  private Order afterCancel(Instrument instrument, ClientOrderId id) {
-    String message = "The cancellation was accepted, but cannot be read back: " + id;
-    Optional<Order> closed;
-    try {
-      closed = await(instrument, id, order -> !order.status().isOpen());
-    } catch (SpotException e) {
-      throw new OutcomeUnknownException(message, e);
-    }
-    return closed.orElseThrow(() -> new OutcomeUnknownException(message));
-  }
-
-  private Optional<Order> await(Instrument instrument, ClientOrderId id, Predicate<Order> wanted) {
-    for (int lookup = 0; lookup < LOOKUPS; lookup++) {
-      Optional<Order> found = find(instrument, id).filter(wanted);
-      if (found.isPresent()) {
-        return found;
-      }
-      pause.accept(BETWEEN_LOOKUPS);
-    }
-    return Optional.empty();
   }
 
   private Optional<JsonNode> ordinary(Instrument instrument, Map<String, String> which) {
@@ -228,21 +201,5 @@ final class OkxOrders implements SpotOrders {
 
   private static boolean isWaiting(JsonNode algo) {
     return "live".equals(optional(algo, "state"));
-  }
-
-  /** Acknowledged but not listed yet: all that is known is that it was taken. */
-  private static Order accepted(NewOrder order, String exchangeId) {
-    return new Order(
-        order.instrument(),
-        order.clientOrderId(),
-        exchangeId,
-        order.side(),
-        order.type(),
-        order.quantity(),
-        order.price(),
-        order.trigger(),
-        BigDecimal.ZERO,
-        SpotOrderStatus.NEW,
-        Instant.now());
   }
 }

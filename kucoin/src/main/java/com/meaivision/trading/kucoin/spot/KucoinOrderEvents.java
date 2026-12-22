@@ -3,6 +3,7 @@ package com.meaivision.trading.kucoin.spot;
 import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.meaivision.trading.base.spot.ReadBack;
 import com.meaivision.trading.base.spot.StreamedOrderEvents;
 import com.meaivision.trading.base.spot.exception.AuthenticationException;
 import com.meaivision.trading.base.spot.exception.SpotException;
@@ -15,7 +16,6 @@ import com.meaivision.trading.base.transport.stream.StreamConnection;
 import com.meaivision.trading.base.transport.stream.StreamConnector;
 import com.meaivision.trading.base.util.JsonUtils;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -32,14 +32,11 @@ final class KucoinOrderEvents extends StreamedOrderEvents {
 
   private static final String ORDERS = "/spotMarket/tradeOrdersV2";
 
-  private static final int LOOKUPS = 10;
-  private static final Duration BETWEEN_LOOKUPS = Duration.ofMillis(200);
-
   private final boolean account;
   private final KucoinInstruments instruments;
   private final KucoinOrders orders;
   private final KucoinAccount trades;
-  private final Consumer<Duration> pause;
+  private final ReadBack readBack;
 
   KucoinOrderEvents(
       StreamConnector connector,
@@ -54,7 +51,7 @@ final class KucoinOrderEvents extends StreamedOrderEvents {
     this.instruments = instruments;
     this.orders = orders;
     this.trades = trades;
-    this.pause = pause;
+    this.readBack = new ReadBack(pause);
   }
 
   @Override
@@ -118,16 +115,22 @@ final class KucoinOrderEvents extends StreamedOrderEvents {
 
   /** The list of trades can lag the push. */
   private Fill trade(Order order, String tradeId) {
-    for (int lookup = 0; lookup < LOOKUPS; lookup++) {
-      List<Fill> listed = trades.fillsOfOrder(order.instrument(), order.exchangeOrderId());
-      Optional<Fill> found = listed.stream().filter(f -> f.tradeId().equals(tradeId)).findFirst();
-      if (found.isPresent()) {
-        return found.get();
-      }
-      pause.accept(BETWEEN_LOOKUPS);
-    }
-    // the caller is told of the failure and reconciles with the list of trades later
-    throw new IllegalStateException(
-        "KuCoin does not list trade " + tradeId + " of " + order.clientOrderId() + " yet");
+    // the caller is told of a failure and reconciles with the list of trades later
+    return readBack
+        .await(() -> listed(order, tradeId), found -> true)
+        .orElseThrow(
+            () ->
+                new IllegalStateException(
+                    "KuCoin does not list trade "
+                        + tradeId
+                        + " of "
+                        + order.clientOrderId()
+                        + " yet"));
+  }
+
+  private Optional<Fill> listed(Order order, String tradeId) {
+    return trades.fillsOfOrder(order.instrument(), order.exchangeOrderId()).stream()
+        .filter(fill -> fill.tradeId().equals(tradeId))
+        .findFirst();
   }
 }

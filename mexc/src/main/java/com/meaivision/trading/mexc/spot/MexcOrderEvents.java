@@ -1,6 +1,7 @@
 package com.meaivision.trading.mexc.spot;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.meaivision.trading.base.spot.ReadBack;
 import com.meaivision.trading.base.spot.StreamedOrderEvents;
 import com.meaivision.trading.base.spot.exception.SpotException;
 import com.meaivision.trading.base.spot.model.ClientOrderId;
@@ -42,17 +43,20 @@ final class MexcOrderEvents extends StreamedOrderEvents {
   private final boolean account;
   private final MexcInstruments instruments;
   private final MexcOrders orders;
+  private final ReadBack readBack;
 
   MexcOrderEvents(
       StreamConnector connector,
       Scheduler scheduler,
       boolean account,
       MexcInstruments instruments,
-      MexcOrders orders) {
+      MexcOrders orders,
+      ReadBack readBack) {
     super(connector, scheduler);
     this.account = account;
     this.instruments = instruments;
     this.orders = orders;
+    this.readBack = readBack;
   }
 
   @Override
@@ -148,8 +152,9 @@ final class MexcOrderEvents extends StreamedOrderEvents {
             Instant.ofEpochMilli(deal.number(12)));
     // the push of a trade says nothing of its order as a whole
     Order order =
-        orders
-            .await(instrument, name, found -> found.filledQuantity().signum() > 0)
+        readBack
+            .await(
+                () -> orders.find(instrument, name), found -> found.filledQuantity().signum() > 0)
             .orElseThrow(
                 () ->
                     new IllegalStateException(
