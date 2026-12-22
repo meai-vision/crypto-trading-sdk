@@ -161,7 +161,13 @@ final class BybitOrders implements SpotOrders {
     if (!order.trigger().isReachedBy(placedAt)) {
       return;
     }
-    cancel(order.instrument(), order.clientOrderId());
+    try {
+      cancel(order.instrument(), order.clientOrderId());
+    } catch (SpotException e) {
+      // it may have fired meanwhile, so the program must not take it for refused
+      throw new OutcomeUnknownException(
+          "Cannot withdraw " + order.clientOrderId() + "; look it up", e);
+    }
     throw new OrderRejectedException(
         "The price passed the trigger while the order was placed; it was cancelled");
   }
