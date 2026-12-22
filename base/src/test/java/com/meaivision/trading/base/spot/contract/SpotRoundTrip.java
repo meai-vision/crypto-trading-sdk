@@ -1,4 +1,4 @@
-package com.meaivision.trading.binance.spot;
+package com.meaivision.trading.base.spot.contract;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,10 +27,10 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
- * Everything a program does with an account, once: rest and cancel, buy, protect, sell. It runs
- * against the fake in every build and against Binance's test network on request.
+ * Everything a program does with an account, once: rest and cancel, buy, protect, sell. Each
+ * adapter runs it against its fake in every build and against its test network on request.
  */
-final class BinanceRoundTrip {
+public final class SpotRoundTrip {
 
   private static final Duration PATIENCE = Duration.ofSeconds(15);
 
@@ -40,7 +40,7 @@ final class BinanceRoundTrip {
   private final List<OrderEvent> events = new CopyOnWriteArrayList<>();
   private final List<Throwable> failures = new CopyOnWriteArrayList<>();
 
-  BinanceRoundTrip(SpotExchange exchange, Instrument instrument, Consumer<String> report) {
+  public SpotRoundTrip(SpotExchange exchange, Instrument instrument, Consumer<String> report) {
     this.exchange = exchange;
     this.instrument = instrument;
     this.report = report;
@@ -49,7 +49,7 @@ final class BinanceRoundTrip {
   /**
    * @param price about what the market trades at
    */
-  void run(BigDecimal price) {
+  public void run(BigDecimal price) {
     listen();
     Instant start = exchange.instruments().serverTime().minusSeconds(60);
     InstrumentRules rules = exchange.instruments().rules(instrument);
@@ -62,7 +62,11 @@ final class BinanceRoundTrip {
     restAndCancel(quantity, below);
     conditionalBuy(quantity, below);
     BigDecimal held = rules.roundQuantityDown(buy(quantity));
-    protectAndWithdraw(held, above, below);
+    if (exchange.protection().isPresent()) {
+      protectAndWithdraw(held, above, below);
+    } else {
+      stopAndWithdraw(held, below);
+    }
     NewOrder sale = NewOrder.market(instrument, Side.SELL, held, ClientOrderId.random());
     exchange.orders().place(sale);
     await("the sale is reported", () -> fillOf(sale.clientOrderId()) != null);
@@ -135,6 +139,17 @@ final class BinanceRoundTrip {
     return received;
   }
 
+  /** Where there is no pair, a stop alone: the most a program can rest there. */
+  private void stopAndWithdraw(BigDecimal quantity, BigDecimal stop) {
+    NewOrder order =
+        NewOrder.market(instrument, Side.SELL, quantity, ClientOrderId.random())
+            .when(new Trigger(stop, Trigger.Direction.FALLS_TO));
+    exchange.orders().place(order);
+    assertTrue(now(order.clientOrderId()).status().isOpen());
+    exchange.orders().cancel(instrument, order.clientOrderId());
+    assertFalse(now(order.clientOrderId()).status().isOpen());
+  }
+
   private void protectAndWithdraw(BigDecimal quantity, BigDecimal take, BigDecimal stop) {
     ProtectiveOrders protection = exchange.protection().orElseThrow();
     ProtectiveExit exit =
@@ -163,7 +178,7 @@ final class BinanceRoundTrip {
 
   private boolean reportedAs(ClientOrderId id, SpotOrderStatus status) {
     return events.stream()
-        .map(BinanceRoundTrip::orderOf)
+        .map(SpotRoundTrip::orderOf)
         .anyMatch(
             order -> order != null && order.clientOrderId().equals(id) && order.status() == status);
   }

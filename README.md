@@ -109,6 +109,20 @@ money and leaves no open order when it passes.
 set -a && . ~/.config/tradex/binance-testnet.env && set +a && BINANCE_TESTNET_ORDERS=true mvn verify -Dtest=BinanceTestnetTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
+### Bybit spot (not yet run with an account)
+
+`bybit` module, package `com.meaivision.trading.bybit.spot`, for a Unified Trading Account: `BybitSpotExchange.open(environment, credentials)`.
+It offers conditional orders but **no pair of a take and a stop** for coins already held: `protection()` is empty.
+
+To check it against <https://testnet.bybit.com>, keep a test key in `~/.config/tradex/bybit-testnet.env`
+(`BYBIT_TESTNET_API_KEY=` and `BYBIT_TESTNET_SECRET_KEY=`, readable only by you). Read-only:
+
+```bash
+set -a && . ~/.config/tradex/bybit-testnet.env && set +a && mvn verify -Dtest=BybitTestnetTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+With `BYBIT_TESTNET_ORDERS=true` it also places orders with play money (a round trip).
+
 ## 📋 Prerequisites
 
 Before you begin, ensure you have met the following requirements:
