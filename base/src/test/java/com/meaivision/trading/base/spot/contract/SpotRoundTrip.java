@@ -60,11 +60,14 @@ public final class SpotRoundTrip {
         rules.minSellableQuantity(times(price, "0.8")).multiply(BigDecimal.valueOf(2));
 
     restAndCancel(quantity, below);
-    conditionalBuy(quantity, below);
+    boolean waits = exchange.capabilities().conditionalMarket();
+    if (waits) {
+      conditionalBuy(quantity, below);
+    }
     BigDecimal held = rules.roundQuantityDown(buy(quantity));
     if (exchange.protection().isPresent()) {
       protectAndWithdraw(held, above, below);
-    } else {
+    } else if (waits) {
       stopAndWithdraw(held, below);
     }
     NewOrder sale = NewOrder.market(instrument, Side.SELL, held, ClientOrderId.random());

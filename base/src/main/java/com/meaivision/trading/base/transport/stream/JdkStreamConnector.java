@@ -9,22 +9,29 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
 
 /** {@link StreamConnector} on the JDK's WebSocket. */
 public final class JdkStreamConnector implements StreamConnector {
 
-  private final URI uri;
+  private final Supplier<URI> address;
   private final Duration connectTimeout;
   private final HttpClient client;
 
   public JdkStreamConnector(URI uri, Duration connectTimeout) {
-    this.uri = uri;
+    this(() -> uri, connectTimeout);
+  }
+
+  /** For an exchange that names a new address, with a fresh token, for every connection. */
+  public JdkStreamConnector(Supplier<URI> address, Duration connectTimeout) {
+    this.address = address;
     this.connectTimeout = connectTimeout;
     this.client = HttpClient.newHttpClient();
   }
 
   @Override
   public StreamConnection connect(StreamHandler handler) {
+    URI uri = address.get();
     try {
       WebSocket socket =
           client

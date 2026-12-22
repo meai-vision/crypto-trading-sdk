@@ -137,6 +137,12 @@ set -a && . ~/.config/tradex/okx-demo.env && set +a && mvn verify -Dtest=OkxDemo
 
 With `OKX_DEMO_ORDERS=true` it also places orders with play money.
 
+### KuCoin spot (not yet run with an account)
+
+`kucoin` module, package `com.meaivision.trading.kucoin.spot`: `KucoinSpotExchange.open(Environment.PRODUCTION, credentials)`; KuCoin keys come with a passphrase. Money to trade must be in the "trade" account.
+
+**KuCoin has no test network**, so every call with keys touches real money. Plain orders only: conditional orders and `protection()` are not offered.
+
 ## 📋 Prerequisites
 
 Before you begin, ensure you have met the following requirements:

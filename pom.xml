@@ -34,6 +34,7 @@
     <module>bybit</module>
     <module>whitebit</module>
     <module>okx</module>
+    <module>kucoin</module>
   </modules>
 
   <dependencies>
