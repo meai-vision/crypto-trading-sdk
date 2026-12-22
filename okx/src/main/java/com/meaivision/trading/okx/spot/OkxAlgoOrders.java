@@ -10,6 +10,7 @@ import com.meaivision.trading.base.spot.model.ClientOrderId;
 import com.meaivision.trading.base.spot.model.Instrument;
 import com.meaivision.trading.base.spot.model.NewOrder;
 import com.meaivision.trading.base.spot.model.Trigger;
+import com.meaivision.trading.base.util.RecentMap;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -20,19 +21,11 @@ import java.util.Optional;
 /** The orders that wait for a price, which OKX keeps apart from the ordinary ones. */
 final class OkxAlgoOrders {
 
-  private static final int REMEMBERED_TRIGGERS = 10_000;
-
   private final OkxApi api;
   private final OkxInstruments instruments;
 
   /** What the orders placed here wait for: OKX does not name a trigger's direction. */
-  private final Map<ClientOrderId, Trigger> triggers =
-      new LinkedHashMap<>() {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<ClientOrderId, Trigger> eldest) {
-          return size() > REMEMBERED_TRIGGERS;
-        }
-      };
+  private final RecentMap<ClientOrderId, Trigger> triggers = new RecentMap<>();
 
   OkxAlgoOrders(OkxApi api, OkxInstruments instruments) {
     this.api = api;
@@ -43,9 +36,7 @@ final class OkxAlgoOrders {
   String place(NewOrder order) {
     Map<String, String> body = OkxOrderMapper.algoBody(order);
     // kept before sending: the order may be taken even when the answer is lost
-    synchronized (triggers) {
-      triggers.put(order.clientOrderId(), order.trigger());
-    }
+    triggers.put(order.clientOrderId(), order.trigger());
     return api.post("/api/v5/trade/order-algo", body, data -> text(data.path(0), "algoId"));
   }
 
@@ -113,9 +104,7 @@ final class OkxAlgoOrders {
   }
 
   Trigger triggerOf(ClientOrderId id) {
-    synchronized (triggers) {
-      return triggers.get(id);
-    }
+    return triggers.get(id).orElse(null);
   }
 
   private List<JsonNode> list(String path, Map<String, String> query) {

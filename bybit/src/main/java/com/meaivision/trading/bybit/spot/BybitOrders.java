@@ -4,6 +4,7 @@ import static com.meaivision.trading.base.util.JsonFields.number;
 import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.meaivision.trading.base.spot.ReadBack;
 import com.meaivision.trading.base.spot.SpotOrders;
 import com.meaivision.trading.base.spot.exception.OrderRejectedException;
 import com.meaivision.trading.base.spot.exception.OutcomeUnknownException;
@@ -15,16 +16,15 @@ import com.meaivision.trading.base.spot.model.NewOrder;
 import com.meaivision.trading.base.spot.model.Order;
 import com.meaivision.trading.base.spot.model.SpotOrderStatus;
 import com.meaivision.trading.base.spot.model.Trigger;
+import com.meaivision.trading.base.util.RecentMap;
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 /**
  * Bybit only acknowledges an order or a cancellation and carries it out afterwards, so what became
@@ -34,27 +34,18 @@ final class BybitOrders implements SpotOrders {
 
   private static final String REALTIME = "/v5/order/realtime";
   private static final String HISTORY = "/v5/order/history";
-  private static final int LOOKUPS = 10;
-  private static final Duration BETWEEN_LOOKUPS = Duration.ofMillis(200);
-  private static final int REMEMBERED_TRIGGERS = 10_000;
 
   private final BybitApi api;
   private final BybitInstruments instruments;
-  private final Consumer<Duration> pause;
+  private final ReadBack readBack;
 
   /** What the orders placed here wait for: Bybit does not name a spot trigger's direction. */
-  private final Map<ClientOrderId, Trigger> triggers =
-      new LinkedHashMap<>() {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<ClientOrderId, Trigger> eldest) {
-          return size() > REMEMBERED_TRIGGERS;
-        }
-      };
+  private final RecentMap<ClientOrderId, Trigger> triggers = new RecentMap<>();
 
   BybitOrders(BybitApi api, BybitInstruments instruments, Consumer<Duration> pause) {
     this.api = api;
     this.instruments = instruments;
-    this.pause = pause;
+    this.readBack = new ReadBack(pause);
   }
 
   @Override
@@ -67,9 +58,10 @@ final class BybitOrders implements SpotOrders {
     String orderId =
         api.post(
             "/v5/order/create", BybitOrderMapper.body(order), result -> text(result, "orderId"));
-    Optional<JsonNode> listed = await(order.instrument(), order.clientOrderId(), node -> true);
+    Optional<JsonNode> listed =
+        readBack.await(() -> lookUp(order.instrument(), order.clientOrderId()), node -> true);
     if (listed.isEmpty()) {
-      return accepted(order, orderId);
+      return ReadBack.acknowledged(order, orderId);
     }
     Order placed = read(listed.get(), order.instrument());
     if (placed.status() == SpotOrderStatus.REJECTED) {
@@ -95,7 +87,7 @@ final class BybitOrders implements SpotOrders {
     boolean untriggered = "Untriggered".equals(waiting.path("orderStatus").asText());
     body.put("orderFilter", untriggered ? BybitOrderMapper.CONDITIONAL : BybitOrderMapper.PLAIN);
     api.post("/v5/order/cancel", body, result -> text(result, "orderId"));
-    return afterCancel(instrument, clientOrderId);
+    return readBack.cancelled(clientOrderId, () -> find(instrument, clientOrderId));
   }
 
   @Override
@@ -125,16 +117,12 @@ final class BybitOrders implements SpotOrders {
 
   /** The trigger of an order placed here, or null. */
   Trigger triggerOf(ClientOrderId id) {
-    synchronized (triggers) {
-      return triggers.get(id);
-    }
+    return triggers.get(id).orElse(null);
   }
 
   private void remember(NewOrder order) {
     if (order.isConditional()) {
-      synchronized (triggers) {
-        triggers.put(order.clientOrderId(), order.trigger());
-      }
+      triggers.put(order.clientOrderId(), order.trigger());
     }
   }
 
@@ -172,29 +160,6 @@ final class BybitOrders implements SpotOrders {
         "The price passed the trigger while the order was placed; it was cancelled");
   }
 
-  private Order afterCancel(Instrument instrument, ClientOrderId id) {
-    String message = "The cancellation was accepted, but cannot be read back: " + id;
-    Optional<JsonNode> closed;
-    try {
-      closed = await(instrument, id, node -> !isOpen(node));
-    } catch (SpotException e) {
-      throw new OutcomeUnknownException(message, e);
-    }
-    return read(closed.orElseThrow(() -> new OutcomeUnknownException(message)), instrument);
-  }
-
-  private Optional<JsonNode> await(
-      Instrument instrument, ClientOrderId id, Predicate<JsonNode> wanted) {
-    for (int lookup = 0; lookup < LOOKUPS; lookup++) {
-      Optional<JsonNode> found = lookUp(instrument, id).filter(wanted);
-      if (found.isPresent()) {
-        return found;
-      }
-      pause.accept(BETWEEN_LOOKUPS);
-    }
-    return Optional.empty();
-  }
-
   /** Open and lately closed orders first; the history holds what those have dropped. */
   private Optional<JsonNode> lookUp(Instrument instrument, ClientOrderId id) {
     Map<String, String> query = spotSymbol(instrument);
@@ -217,21 +182,5 @@ final class BybitOrders implements SpotOrders {
     query.put("category", BybitOrderMapper.CATEGORY);
     query.put("symbol", BybitOrderMapper.symbol(instrument));
     return query;
-  }
-
-  /** Acknowledged but not listed yet: all that is known is that it was taken. */
-  private static Order accepted(NewOrder order, String orderId) {
-    return new Order(
-        order.instrument(),
-        order.clientOrderId(),
-        orderId,
-        order.side(),
-        order.type(),
-        order.quantity(),
-        order.price(),
-        order.trigger(),
-        BigDecimal.ZERO,
-        SpotOrderStatus.NEW,
-        Instant.now());
   }
 }
