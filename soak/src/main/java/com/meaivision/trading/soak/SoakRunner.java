@@ -54,7 +54,9 @@ public final class SoakRunner {
       EntryKind[] kinds = EntryKind.values();
       cycle(kinds[number % kinds.length]);
       report();
-      timer.sleep(settings.pause());
+      if (!timer.stopRequested()) {
+        timer.sleep(settings.pause());
+      }
     }
   }
 

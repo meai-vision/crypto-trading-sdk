@@ -175,6 +175,15 @@ class SoakRunnerTest {
   }
 
   @Test
+  void aStopRequestEndsTheRunWithoutSittingOutThePause() {
+    timer.after(Duration.ofMinutes(1), timer::requestStop);
+
+    runner.run();
+
+    assertTrue(timer.now().isBefore(START.plus(Duration.ofMinutes(2))), () -> "" + timer.now());
+  }
+
+  @Test
   void aCycleLeftUnfinishedIsSoldOnTheNextStart() throws IOException {
     Cycle crashed = new Cycle("crashed", EntryKind.MARKET, START);
     journal.cycleStarted(crashed);
