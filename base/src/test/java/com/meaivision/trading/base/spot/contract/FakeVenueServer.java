@@ -96,6 +96,10 @@ public final class FakeVenueServer implements AutoCloseable {
     stream.onMessage(message);
   }
 
+  public void pushBinary(byte[] message) {
+    stream.onBinary(message);
+  }
+
   public void pushJson(Object message) {
     push(JsonUtils.convertToJson(message));
   }

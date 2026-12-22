@@ -143,6 +143,12 @@ With `OKX_DEMO_ORDERS=true` it also places orders with play money.
 
 **KuCoin has no test network**, so every call with keys touches real money. Plain orders only: conditional orders and `protection()` are not offered.
 
+### MEXC spot (not yet run with an account)
+
+`mexc` module, package `com.meaivision.trading.mexc.spot`: `MexcSpotExchange.open(Environment.PRODUCTION, credentials)`.
+
+**MEXC has no test network**, so every call with keys touches real money. Its API places no conditional orders: there is no stop on the exchange.
+
 ## 📋 Prerequisites
 
 Before you begin, ensure you have met the following requirements:

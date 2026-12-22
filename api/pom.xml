@@ -49,6 +49,11 @@
       <artifactId>kucoin</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <dependency>
+      <groupId>com.meaivision.crypto-trading-sdk</groupId>
+      <artifactId>mexc</artifactId>
+      <version>${project.version}</version>
+    </dependency>
   </dependencies>
 
 </project>
