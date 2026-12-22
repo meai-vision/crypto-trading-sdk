@@ -78,7 +78,10 @@ final class KucoinErrorMapper implements ErrorMapper {
       return new DuplicateOrderException(said);
     }
     // KuCoin lists no code for a missing order, only its wording
-    if (words.contains("not exist") || words.contains("not_exist") || words.contains("notexist")) {
+    // a missing trading pair is worded alike, hence the order has to be named
+    boolean missing =
+        words.contains("not exist") || words.contains("not_exist") || words.contains("notexist");
+    if (missing && words.contains("order")) {
       return new UnknownOrderException(said);
     }
     return new OrderRejectedException(said);

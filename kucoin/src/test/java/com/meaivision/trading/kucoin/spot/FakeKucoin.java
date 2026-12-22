@@ -200,10 +200,18 @@ final class FakeKucoin implements AutoCloseable {
         verify(request);
       }
       return new Answer(200, Map.of("code", "200000", "data", handle(request)));
+    } catch (NoSuchPair e) {
+      return new Answer(200, Map.of("code", "900001", "msg", e.getMessage()));
     } catch (SpotException e) {
       return new Answer(200, Map.of("code", code(e), "msg", String.valueOf(e.getMessage())));
     } catch (RuntimeException e) {
       return new Answer(200, Map.of("code", "400100", "msg", "fake: " + e));
+    }
+  }
+
+  private static final class NoSuchPair extends RuntimeException {
+    NoSuchPair(String message) {
+      super(message);
     }
   }
 
@@ -274,7 +282,8 @@ final class FakeKucoin implements AutoCloseable {
 
   private static Object symbol(String symbol) {
     if (!"BTC-USDT".equals(symbol)) {
-      return Map.of();
+      // the real answer, word for word
+      throw new NoSuchPair("Trading pair " + symbol + " does not exist.");
     }
     return Map.of(
         "symbol", "BTC-USDT",

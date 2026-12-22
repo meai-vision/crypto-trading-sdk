@@ -58,6 +58,7 @@ final class KucoinInstruments implements Instruments {
       return cached.rules();
     }
     JsonNode listed = api.publicGet("/api/v2/symbols/" + symbol, Map.of(), data -> data);
+    // an unknown pair can also be answered with no data at all
     if (!listed.hasNonNull("baseCurrency")) {
       throw new OrderRejectedException(symbol + " is not listed");
     }
