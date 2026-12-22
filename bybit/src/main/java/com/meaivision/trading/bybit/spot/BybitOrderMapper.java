@@ -1,8 +1,8 @@
 package com.meaivision.trading.bybit.spot;
 
-import static com.meaivision.trading.bybit.spot.BybitJson.number;
-import static com.meaivision.trading.bybit.spot.BybitJson.priceOrNone;
-import static com.meaivision.trading.bybit.spot.BybitJson.text;
+import static com.meaivision.trading.base.util.JsonFields.number;
+import static com.meaivision.trading.base.util.JsonFields.priceOrNone;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.model.ClientOrderId;
@@ -13,6 +13,7 @@ import com.meaivision.trading.base.spot.model.Side;
 import com.meaivision.trading.base.spot.model.SpotOrderStatus;
 import com.meaivision.trading.base.spot.model.SpotOrderType;
 import com.meaivision.trading.base.spot.model.Trigger;
+import com.meaivision.trading.base.util.JsonFields;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -94,7 +95,7 @@ final class BybitOrderMapper {
         condition,
         number(node, "cumExecQty"),
         status(text(node, "orderStatus")),
-        BybitJson.time(node, "updatedTime"));
+        JsonFields.time(node, "updatedTime"));
   }
 
   /**

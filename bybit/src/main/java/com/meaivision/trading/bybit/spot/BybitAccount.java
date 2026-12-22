@@ -1,7 +1,7 @@
 package com.meaivision.trading.bybit.spot;
 
-import static com.meaivision.trading.bybit.spot.BybitJson.number;
-import static com.meaivision.trading.bybit.spot.BybitJson.text;
+import static com.meaivision.trading.base.util.JsonFields.number;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.SpotAccount;
@@ -9,6 +9,7 @@ import com.meaivision.trading.base.spot.model.Balance;
 import com.meaivision.trading.base.spot.model.Fill;
 import com.meaivision.trading.base.spot.model.Instrument;
 import com.meaivision.trading.base.transport.http.ServerClock;
+import com.meaivision.trading.base.util.JsonFields;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -101,6 +102,6 @@ final class BybitAccount implements SpotAccount {
         number(execution, "execQty"),
         number(execution, "execFee"),
         text(execution, "feeCurrency"),
-        BybitJson.time(execution, "execTime"));
+        JsonFields.time(execution, "execTime"));
   }
 }

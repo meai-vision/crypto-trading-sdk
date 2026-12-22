@@ -1,7 +1,7 @@
 package com.meaivision.trading.bybit.spot;
 
-import static com.meaivision.trading.bybit.spot.BybitJson.number;
-import static com.meaivision.trading.bybit.spot.BybitJson.text;
+import static com.meaivision.trading.base.util.JsonFields.number;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.Instruments;

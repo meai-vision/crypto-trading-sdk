@@ -1,8 +1,8 @@
 package com.meaivision.trading.binance.spot;
 
-import static com.meaivision.trading.binance.spot.BinanceJson.number;
-import static com.meaivision.trading.binance.spot.BinanceJson.priceOrNone;
-import static com.meaivision.trading.binance.spot.BinanceJson.text;
+import static com.meaivision.trading.base.util.JsonFields.number;
+import static com.meaivision.trading.base.util.JsonFields.priceOrNone;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.exception.NotSupportedException;
@@ -14,6 +14,7 @@ import com.meaivision.trading.base.spot.model.Side;
 import com.meaivision.trading.base.spot.model.SpotOrderStatus;
 import com.meaivision.trading.base.spot.model.SpotOrderType;
 import com.meaivision.trading.base.spot.model.Trigger;
+import com.meaivision.trading.base.util.JsonFields;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -83,7 +84,7 @@ final class BinanceOrderMapper {
         asked.trigger(),
         answer.has("executedQty") ? number(answer, "executedQty") : BigDecimal.ZERO,
         answer.has("status") ? status(text(answer, "status")) : SpotOrderStatus.NEW,
-        answer.has("transactTime") ? BinanceJson.time(answer, "transactTime") : now);
+        answer.has("transactTime") ? JsonFields.time(answer, "transactTime") : now);
   }
 
   /**
@@ -105,7 +106,7 @@ final class BinanceOrderMapper {
         trigger(type, side, priceOrNone(node, "stopPrice")),
         number(node, "executedQty"),
         status(text(node, "status")),
-        BinanceJson.time(node, node.has("updateTime") ? "updateTime" : "transactTime"));
+        JsonFields.time(node, node.has("updateTime") ? "updateTime" : "transactTime"));
   }
 
   static SpotOrderType sdkType(String type) {

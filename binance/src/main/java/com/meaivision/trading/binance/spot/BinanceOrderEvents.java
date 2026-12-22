@@ -1,8 +1,8 @@
 package com.meaivision.trading.binance.spot;
 
-import static com.meaivision.trading.binance.spot.BinanceJson.number;
-import static com.meaivision.trading.binance.spot.BinanceJson.priceOrNone;
-import static com.meaivision.trading.binance.spot.BinanceJson.text;
+import static com.meaivision.trading.base.util.JsonFields.number;
+import static com.meaivision.trading.base.util.JsonFields.priceOrNone;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.StreamedOrderEvents;
@@ -16,6 +16,7 @@ import com.meaivision.trading.base.transport.http.ServerClock;
 import com.meaivision.trading.base.transport.stream.Scheduler;
 import com.meaivision.trading.base.transport.stream.StreamConnection;
 import com.meaivision.trading.base.transport.stream.StreamConnector;
+import com.meaivision.trading.base.util.JsonFields;
 import com.meaivision.trading.base.util.JsonUtils;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -96,8 +97,7 @@ final class BinanceOrderEvents extends StreamedOrderEvents {
   private void onEvent(JsonNode event) {
     switch (event.path("e").asText()) {
       case "executionReport" -> onExecution(event);
-      case "eventStreamTerminated", "serverShutdown" ->
-          reconnect("Binance ended the stream");
+      case "eventStreamTerminated", "serverShutdown" -> reconnect("Binance ended the stream");
       default -> {
         // balances and lists: nothing the order events need
       }
@@ -132,7 +132,7 @@ final class BinanceOrderEvents extends StreamedOrderEvents {
         BinanceOrderMapper.trigger(type, side, priceOrNone(event, "P")),
         number(event, "z"),
         BinanceOrderMapper.status(text(event, "X")),
-        BinanceJson.time(event, "T"));
+        JsonFields.time(event, "T"));
   }
 
   private static Fill fill(JsonNode event, Order order) {
@@ -148,6 +148,6 @@ final class BinanceOrderEvents extends StreamedOrderEvents {
         number(event, "n"),
         // no asset is named when nothing was charged
         feeAsset == null || feeAsset.isNull() ? order.instrument().quote() : feeAsset.asText(),
-        BinanceJson.time(event, "T"));
+        JsonFields.time(event, "T"));
   }
 }
