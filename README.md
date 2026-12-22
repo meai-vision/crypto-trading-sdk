@@ -123,6 +123,20 @@ set -a && . ~/.config/tradex/bybit-testnet.env && set +a && mvn verify -Dtest=By
 
 With `BYBIT_TESTNET_ORDERS=true` it also places orders with play money (a round trip).
 
+### OKX spot (not yet run with an account)
+
+`okx` module, package `com.meaivision.trading.okx.spot`, for a trading account in Spot mode: `OkxSpotExchange.open(environment, credentials)`; OKX keys come with a passphrase. Global domains only.
+It offers trigger orders; `protection()` is empty.
+
+To check it in demo trading (create a demo API key there), keep it in `~/.config/tradex/okx-demo.env`
+(`OKX_DEMO_API_KEY=`, `OKX_DEMO_SECRET_KEY=`, `OKX_DEMO_PASSPHRASE=`, readable only by you). Read-only:
+
+```bash
+set -a && . ~/.config/tradex/okx-demo.env && set +a && mvn verify -Dtest=OkxDemoTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+With `OKX_DEMO_ORDERS=true` it also places orders with play money.
+
 ## 📋 Prerequisites
 
 Before you begin, ensure you have met the following requirements:

@@ -1,7 +1,7 @@
 package com.meaivision.trading.binance.spot;
 
-import static com.meaivision.trading.binance.spot.BinanceJson.number;
-import static com.meaivision.trading.binance.spot.BinanceJson.text;
+import static com.meaivision.trading.base.util.JsonFields.number;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.Instruments;
@@ -9,6 +9,7 @@ import com.meaivision.trading.base.spot.exception.OrderRejectedException;
 import com.meaivision.trading.base.spot.model.Instrument;
 import com.meaivision.trading.base.spot.model.InstrumentRules;
 import com.meaivision.trading.base.spot.model.TradingStatus;
+import com.meaivision.trading.base.util.JsonFields;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -54,7 +55,7 @@ final class BinanceInstruments implements Instruments {
   @Override
   public Instant serverTime() {
     return api.publicGet(
-        "/api/v3/time", Map.of(), 1, answer -> BinanceJson.time(answer, "serverTime"));
+        "/api/v3/time", Map.of(), 1, answer -> JsonFields.time(answer, "serverTime"));
   }
 
   private InstrumentRules rulesOfSymbol(String symbol) {

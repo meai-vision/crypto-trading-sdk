@@ -1,6 +1,6 @@
 package com.meaivision.trading.binance.spot;
 
-import static com.meaivision.trading.binance.spot.BinanceJson.text;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.ProtectiveOrders;

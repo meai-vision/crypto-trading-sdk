@@ -11,6 +11,7 @@ import com.meaivision.trading.base.spot.model.ApiCredentials;
 import com.meaivision.trading.base.spot.model.Capabilities;
 import com.meaivision.trading.base.spot.model.Environment;
 import com.meaivision.trading.base.spot.model.ExchangeId;
+import com.meaivision.trading.base.transport.http.ClockKeeper;
 import com.meaivision.trading.base.transport.http.HttpTransport;
 import com.meaivision.trading.base.transport.http.JdkHttpTransport;
 import com.meaivision.trading.base.transport.http.ServerClock;
@@ -19,6 +20,7 @@ import com.meaivision.trading.base.transport.stream.ExecutorScheduler;
 import com.meaivision.trading.base.transport.stream.JdkStreamConnector;
 import com.meaivision.trading.base.transport.stream.Scheduler;
 import com.meaivision.trading.base.transport.stream.StreamConnector;
+import com.meaivision.trading.base.util.Pauses;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;
@@ -36,9 +38,7 @@ public final class BybitSpotExchange implements SpotExchange {
   private static final int REQUESTS = 500;
 
   private static final Duration WINDOW = Duration.ofSeconds(5);
-  private static final Duration CLOCK_CHECK = Duration.ofMinutes(30);
   private static final Capabilities CAPABILITIES = new Capabilities(true, true, false, false);
-  private static final System.Logger LOG = System.getLogger(BybitSpotExchange.class.getName());
 
   private final ServerClock clock = new ServerClock();
   private final Scheduler scheduler;
@@ -46,6 +46,7 @@ public final class BybitSpotExchange implements SpotExchange {
   private final BybitOrders orders;
   private final BybitAccount account;
   private final BybitOrderEvents events;
+  private final ClockKeeper clockKeeper;
 
   private BybitSpotExchange(
       BybitEndpoints endpoints,
@@ -54,10 +55,11 @@ public final class BybitSpotExchange implements SpotExchange {
       Scheduler scheduler,
       Consumer<Duration> pause) {
     this.scheduler = scheduler;
-    BybitErrorMapper errors = new BybitErrorMapper(this::syncClockQuietly);
+    BybitErrorMapper errors = new BybitErrorMapper(this::resyncClock);
     BybitSigner signer = credentials == null ? null : new BybitSigner(credentials);
     BybitApi api = new BybitApi(transport(endpoints, signer, errors), errors);
     this.instruments = new BybitInstruments(api, Clock.systemUTC());
+    this.clockKeeper = new ClockKeeper(clock, instruments::serverTime, scheduler);
     this.orders = new BybitOrders(api, instruments, pause);
     this.account = new BybitAccount(api, clock);
     this.events = new BybitOrderEvents(connector, scheduler, signer, clock, instruments, orders);
@@ -70,7 +72,7 @@ public final class BybitSpotExchange implements SpotExchange {
         credentials,
         new JdkStreamConnector(endpoints.webSocket(), Duration.ofSeconds(10)),
         new ExecutorScheduler("bybit-spot"),
-        BybitSpotExchange::sleep);
+        Pauses::sleep);
   }
 
   public static BybitSpotExchange openPublic(Environment environment) {
@@ -87,12 +89,11 @@ public final class BybitSpotExchange implements SpotExchange {
         new BybitSpotExchange(endpoints, credentials, connector, scheduler, pause);
     // fails at once if Bybit cannot be reached, and signed calls need its time
     try {
-      exchange.clock.sync(exchange.instruments::serverTime);
+      exchange.clockKeeper.start();
     } catch (SpotException e) {
       exchange.close();
       throw e;
     }
-    exchange.keepClock();
     return exchange;
   }
 
@@ -106,29 +107,9 @@ public final class BybitSpotExchange implements SpotExchange {
     return builder.build();
   }
 
-  private static void sleep(Duration duration) {
-    try {
-      Thread.sleep(duration);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-    }
-  }
-
-  private void keepClock() {
-    scheduler.schedule(
-        () -> {
-          syncClockQuietly();
-          keepClock();
-        },
-        CLOCK_CHECK);
-  }
-
-  private void syncClockQuietly() {
-    try {
-      clock.sync(instruments::serverTime);
-    } catch (SpotException e) {
-      LOG.log(System.Logger.Level.WARNING, "Cannot read Bybit's time: " + e.getMessage());
-    }
+  /** The error mapper is built before the clock keeper is, hence the indirection. */
+  private void resyncClock() {
+    clockKeeper.resyncQuietly();
   }
 
   @Override

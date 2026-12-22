@@ -1,7 +1,7 @@
 package com.meaivision.trading.binance.spot;
 
-import static com.meaivision.trading.binance.spot.BinanceJson.number;
-import static com.meaivision.trading.binance.spot.BinanceJson.text;
+import static com.meaivision.trading.base.util.JsonFields.number;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.SpotAccount;
@@ -11,6 +11,7 @@ import com.meaivision.trading.base.spot.model.Fill;
 import com.meaivision.trading.base.spot.model.Instrument;
 import com.meaivision.trading.base.spot.model.Side;
 import com.meaivision.trading.base.transport.http.ApiRequest.Method;
+import com.meaivision.trading.base.util.JsonFields;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -93,7 +94,7 @@ final class BinanceAccount implements SpotAccount {
         number(trade, "qty"),
         number(trade, "commission"),
         text(trade, "commissionAsset"),
-        BinanceJson.time(trade, "time"));
+        JsonFields.time(trade, "time"));
   }
 
   private static Balance balanceIn(JsonNode answer, String asset) {
