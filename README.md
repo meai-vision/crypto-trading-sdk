@@ -155,6 +155,19 @@ With `OKX_DEMO_ORDERS=true` it also places orders with play money.
 
 Only real money (`TEST` is refused). Market buys are not offered (Bitget sizes them in money); no conditional orders.
 
+### Gate spot (not yet run with an account)
+
+`gate` module, package `com.meaivision.trading.gate.spot`: `GateSpotExchange.open(environment, credentials)`. Market buys are not offered (Gate sizes them in money); no conditional orders.
+
+To check it against Gate's testnet, keep a test key in `~/.config/tradex/gate-testnet.env`
+(`GATE_TESTNET_API_KEY=`, `GATE_TESTNET_SECRET_KEY=`, readable only by you). Read-only:
+
+```bash
+set -a && . ~/.config/tradex/gate-testnet.env && set +a && mvn verify -Dtest=GateTestnetTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+With `GATE_TESTNET_PRICE=<about the testnet price>` it also places orders with play money.
+
 ## 📋 Prerequisites
 
 Before you begin, ensure you have met the following requirements:

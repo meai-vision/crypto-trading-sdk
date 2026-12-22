@@ -11,6 +11,7 @@ import javax.crypto.spec.SecretKeySpec;
 public final class Hmac {
 
   private static final String SHA_256 = "HmacSHA256";
+  private static final String SHA_512 = "HmacSHA512";
 
   private Hmac() {}
 
@@ -24,13 +25,22 @@ public final class Hmac {
     return Base64.getEncoder().encodeToString(sha256(secret, payload));
   }
 
+  /** HMAC SHA-512 of {@code payload} under {@code secret}, as lower case hexadecimal. */
+  public static String sha512Hex(String secret, String payload) {
+    return HexFormat.of().formatHex(keyed(SHA_512, secret, payload));
+  }
+
   private static byte[] sha256(String secret, String payload) {
+    return keyed(SHA_256, secret, payload);
+  }
+
+  private static byte[] keyed(String algorithm, String secret, String payload) {
     try {
-      Mac mac = Mac.getInstance(SHA_256);
-      mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), SHA_256));
+      Mac mac = Mac.getInstance(algorithm);
+      mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), algorithm));
       return mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
     } catch (GeneralSecurityException e) {
-      throw new IllegalStateException("Cannot sign with " + SHA_256, e);
+      throw new IllegalStateException("Cannot sign with " + algorithm, e);
     }
   }
 }

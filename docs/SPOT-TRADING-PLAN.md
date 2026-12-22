@@ -54,6 +54,7 @@ Each can lose money, leave a position without an exit, or leak a key.
 | R33 | MEXC lists a month of trades and a week of orders | older history looks absent | keep your own record | caller |
 | R34 | Bitget sizes a market buy in money, the SDK in coins | a different quantity is bought than was asked | market buys are refused (`NotSupportedException`); use a limit order that fills at once | 8 |
 | R35 | Bitget's demo trading is not confirmed for spot | a "test" run could reach the real market | `open(TEST)` throws | 8 |
+| R36 | Gate finds an order by the caller's id only while it is open | a filled order looks lost | the adapter remembers Gate's id and otherwise searches the latest closed orders (300); keep your own record | 9 |
 | R16 | rebuilding a `-SNAPSHOT` replaces the jar in `~/.m2` under programs running from it | a running program fails on the next class it loads | work under a new version, `0.2.0-SNAPSHOT`; programs run from their own copy of the jars | 0 |
 
 ## Design: one contract, one adapter per exchange
@@ -104,7 +105,7 @@ For Binance spot, this replaces `binance-connector-java` 3.4.1 in the new code. 
 | KuCoin | **none** | `clientOid` | private channel (token per connection) | plain orders only for now: what a fired stop becomes is undocumented | `BTC-USDT` |
 | MEXC | **none** | `newClientOrderId`, a repeat is not documented as refused | private stream in protocol buffers, opened with a listen key | **none** in the API | `BTCUSDT` |
 | Bitget | demo trading not confirmed for spot | `clientOid`, refusal of a repeat not documented | private `orders` and `fill` channels | plain orders only for now; **a market buy is sized in money** | `BTCUSDT` |
-| Gate | not verified | `text` | [`spot.orders`](https://www.gate.com/docs/developers/apiv4/ws/en/) | price-triggered orders | `BTC_USDT` |
+| Gate | testnet (public calls, refused keys and stream checked) | `text` = `t-` + id, refusal of a repeat not documented; finds only open orders | signed `spot.orders` and `spot.usertrades` | none offered: triggered orders cannot carry an id; **a market buy is sized in money** | `BTC_USDT` |
 | WhiteBIT | none found | `clientOrderId` | [`ordersPending`](https://docs.whitebit.com/guides/market-maker-integration) | stop-limit; [no spot OCO](https://docs.whitebit.com/concepts/order-types) | `BTC_USDT` |
 
 Signing differs (HMAC-SHA256 hex or base64, SHA512, passphrase); each adapter confirms its own at the start of its stage.
@@ -157,6 +158,8 @@ Proposed change to the contract, not done: let an exchange name a take and stop 
 **Stage 7 - MEXC (TREX-8).** Built: `mexc` module (new). Plain orders, balances, past trades, private stream; the contract suite passes against a fake; server time and symbol rules were read from MEXC. **Nothing has been run with an account** and there is no test network. To confirm: a market buy sized by `quantity` (the documentation only describes it for sales), which field of the order push holds the order id, the signature on the listen key calls. The stream transport now passes binary frames to listeners that ask for them.
 
 **Stage 8 - Bitget (TREX-9).** Built: `bitget` module (new), classic account. Limit orders and market sales, balances, past trades, private stream; the contract suite passes against a fake. **The least verified adapter so far:** Bitget's own pages gave little, so paths and fields come from the ccxt library's source. **Nothing has been run with an account.** Bitget calls the classic account "maintenance only"; a Unified Trading Account adapter may be needed. Shared from this stage: `ReadBack` and `RecentMap`, used by the adapters of stages 4-7 too.
+
+**Stage 9 - Gate (TREX-10).** Built: `gate` module (new), spot account. Limit orders and market sales, balances, past trades, private stream; the contract suite passes against a fake; public calls and a refused key were run against the testnet and the real exchange. **Nothing has been run with an account yet.** To confirm with a testnet key: the signature, the answer to a repeated `text`, `spot.orders` item fields.
 
 **Stages 4-10 - one exchange each**, same checklist:
 
