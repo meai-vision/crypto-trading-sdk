@@ -24,6 +24,11 @@ lib="$home/lib-$(date +%Y%m%d-%H%M%S)"
 mkdir "$lib"
 cp soak/target/dependency/*.jar soak/target/soak-*.jar "$lib"
 
-# one run at a time: two would sell each other's coins
-exec flock --no-fork -n "$home/lock" "$JAVA_HOME/bin/java" -Xmx256m -cp "$lib/*" \
-  com.meaivision.trading.soak.SoakMain "$mode" "$home"
+# one run at a time: two would sell each other's coins. The lock lives as long as the program.
+exec 9>"$home/lock"
+if ! flock -n 9; then
+  echo "A run is already under way. End it first: Ctrl+C in its terminal, or" >&2
+  echo "  pkill -INT -f SoakMain" >&2
+  exit 1
+fi
+exec "$JAVA_HOME/bin/java" -Xmx256m -cp "$lib/*" com.meaivision.trading.soak.SoakMain "$mode" "$home"
