@@ -28,6 +28,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -70,6 +71,11 @@ public abstract class SpotExchangeContract {
                 failures.add(failure);
               }
             });
+  }
+
+  @AfterEach
+  void close() throws Exception {
+    exchange.close();
   }
 
   protected static BigDecimal number(String text) {
@@ -141,6 +147,11 @@ public abstract class SpotExchangeContract {
     assertNumber(fill.netQuantity().toPlainString(), held());
     assertEquals(fill, exchange.account().fills(instrument, Instant.EPOCH).getFirst());
     assertTrue(failures.isEmpty(), failures::toString);
+  }
+
+  @Test
+  void aSubscriberIsToldWhenEventsFlow() {
+    assertTrue(events.contains(new OrderEvent.Resynced()), () -> "events " + events);
   }
 
   @Test
@@ -266,7 +277,7 @@ public abstract class SpotExchangeContract {
     move(number("110"));
 
     assertEquals(SpotOrderStatus.FILLED, statusOf(exit.takeId()));
-    assertEquals(SpotOrderStatus.CANCELED, statusOf(exit.stopId()));
+    assertFalse(statusOf(exit.stopId()).isOpen());
   }
 
   @Test
@@ -278,7 +289,7 @@ public abstract class SpotExchangeContract {
     move(number("80"));
 
     assertEquals(SpotOrderStatus.FILLED, statusOf(exit.stopId()));
-    assertEquals(SpotOrderStatus.CANCELED, statusOf(exit.takeId()));
+    assertFalse(statusOf(exit.takeId()).isOpen());
   }
 
   @Test

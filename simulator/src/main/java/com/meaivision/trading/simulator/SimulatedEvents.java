@@ -2,12 +2,12 @@ package com.meaivision.trading.simulator;
 
 import com.meaivision.trading.base.spot.OrderEventListener;
 import com.meaivision.trading.base.spot.OrderEvents;
+import com.meaivision.trading.base.spot.OrderListeners;
 import com.meaivision.trading.base.spot.model.OrderEvent;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Delivers events the way a stream may: late, twice, or not at all. Delivery happens on the thread
@@ -15,9 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 final class SimulatedEvents implements OrderEvents {
 
-  private static final System.Logger LOG = System.getLogger(SimulatedEvents.class.getName());
-
-  private final List<OrderEventListener> listeners = new CopyOnWriteArrayList<>();
+  private final OrderListeners listeners = new OrderListeners();
   private final Deque<OrderEvent> outbox = new ArrayDeque<>();
   private final List<OrderEvent> held = new ArrayList<>();
   private boolean connected = true;
@@ -27,8 +25,15 @@ final class SimulatedEvents implements OrderEvents {
 
   @Override
   public Subscription subscribe(OrderEventListener listener) {
-    listeners.add(listener);
-    return () -> listeners.remove(listener);
+    Subscription subscription = listeners.add(listener);
+    if (isConnected()) {
+      listeners.deliver(listener, new OrderEvent.Resynced());
+    }
+    return subscription;
+  }
+
+  private synchronized boolean isConnected() {
+    return connected;
   }
 
   synchronized void publish(OrderEvent event) {
@@ -79,9 +84,7 @@ final class SimulatedEvents implements OrderEvents {
     }
     OrderEvent event = next();
     while (event != null) {
-      for (OrderEventListener listener : listeners) {
-        hand(listener, event);
-      }
+      listeners.deliver(event);
       event = next();
     }
   }
@@ -92,23 +95,5 @@ final class SimulatedEvents implements OrderEvents {
       delivering = false;
     }
     return event;
-  }
-
-  private static void hand(OrderEventListener listener, OrderEvent event) {
-    try {
-      listener.onEvent(event);
-    } catch (RuntimeException e) {
-      tell(listener, e);
-    }
-  }
-
-  /** Never throws: the caller whose order raised the event must not see it as the order failing. */
-  private static void tell(OrderEventListener listener, RuntimeException failure) {
-    try {
-      listener.onFailure(failure);
-    } catch (RuntimeException e) {
-      e.addSuppressed(failure);
-      LOG.log(System.Logger.Level.ERROR, "A failure handler threw", e);
-    }
   }
 }
