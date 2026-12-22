@@ -1,6 +1,6 @@
 # Unified spot trading: staged plan for all exchanges (TREX-1)
 
-Status: stage 0 is done, nothing else is built. The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
+Status: stages 0 and 1 are done; no exchange adapter is built. The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
 
 ## Goal
 
@@ -36,6 +36,7 @@ Each can lose money, leave a position without an exit, or leak a key.
 | R13 | `queryAllOrdersForSymbol` calls `myTrades` and maps trades as orders | state rebuilt after a restart is wrong | new queries; fix or deprecate the old method | 2 |
 | R14 | Bybit, OKX, WhiteBIT services read the body without checking the HTTP status | an error page can read as an empty balance | the shared transport checks status and error codes | 1 |
 | R15 | a symbol can be halted or delisted | orders rejected, position stuck | `InstrumentRules.status` | 1 |
+| R17 | when a take fills in part, the exchange withdraws the whole stop | the rest of the position has no stop | the caller places a new stop for what is left after any partial fill; the simulator behaves the same | caller |
 | R16 | rebuilding a `-SNAPSHOT` replaces the jar in `~/.m2` under programs running from it | a running program fails on the next class it loads | work under a new version, `0.2.0-SNAPSHOT`; programs run from their own copy of the jars | 0 |
 
 ## Design: one contract, one adapter per exchange
@@ -54,12 +55,14 @@ public interface SpotExchange extends AutoCloseable {
   SpotAccount account();                    // balances, fills
   SpotOrders orders();                      // place, cancel, get by client id, open orders
   OrderEvents events();                     // order updates, fills, connection state
-  Optional<ProtectiveOrders> protection();  // stop or OCO, only where the exchange has it
+  Optional<ProtectiveOrders> protection();  // take and stop together (OCO), only where the exchange has it
 }
 ```
 
 Rules of the contract:
 
+- A conditional order is an order with a `Trigger` (price and `FALLS_TO` or `RISES_TO`); each adapter maps it to its exchange's stop-loss or take-profit name.
+- Client order ids are letters and digits, at most 28: the strictest limit among the exchanges (confirm per adapter).
 - `Instrument(base, quote)`, never an exchange's string: the adapter writes `BTCUSDT`, `BTC-USDT` or `BTC_USDT`.
 - Prices, quantities and fees are `BigDecimal`. Market data streams keep `double`.
 - Enums for side, order type, time in force and status; an unknown value from an exchange is an error, not a guess.
@@ -95,8 +98,10 @@ Each stage is one or more `feat/TREX-<n>` branches, ends green in CI, and can be
 
 **Stage 0 - safety of what exists (done).** R2; version `0.2.0-SNAPSHOT`; test runner pinned and CI runs `mvn verify`; README no longer promises what is missing. No release to Maven Central before stage 3 (`release.yml` publishes on every GitHub release).
 
-**Stage 1 - exchange-independent core.** Contract, exceptions, transport, rounding helpers, `simulator` (partial fills, rejects, duplicate and late events, disconnects), contract test suite published as a test jar.
-Done when: the simulator passes the whole suite.
+**Stage 1 - exchange-independent core (done).** Contract, exceptions, transport, rounding helpers, `simulator` (partial fills, rejects, duplicate and late events, disconnects), contract test suite published as a test jar.
+Done. The simulator passes the suite with all capabilities and with none of the conditional ones. Still unproven: the transport has met no real exchange (tests use a local HTTP server and a minimal WebSocket server).
+
+Each adapter must also: turn error codes meaning "execution unknown" into `OutcomeUnknownException`; reconnect its stream on a refused subscription (`ReconnectingStream.reconnect`); add binary frame support if its exchange needs it (MEXC does), which the connector refuses today.
 
 **Stage 2 - Binance, the reference adapter.** In this order, each step useful and harmless on its own: public (instruments, time) -> signed reads (balances, open orders, fills) -> `testOrder` -> place, cancel, query -> event stream -> OCO.
 Done when: the contract suite passes on recorded responses, and on testnet a buy is placed, filled, reported and protected, and survives a forced disconnect.
