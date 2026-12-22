@@ -164,7 +164,7 @@ class BinanceSpotExchangeTest {
 
     assertThrows(ExchangeUnavailableException.class, () -> exchange.orders().place(buy("1", "90")));
 
-    assertEquals("GET /api/v3/time", binance.calls.getLast());
+    assertEquals("GET /api/v3/time", binance.calls().getLast());
   }
 
   @Test
@@ -230,6 +230,6 @@ class BinanceSpotExchangeTest {
   }
 
   private long calls(String call) {
-    return binance.calls.stream().filter(call::equals).count();
+    return binance.calls().stream().filter(call::equals).count();
   }
 }

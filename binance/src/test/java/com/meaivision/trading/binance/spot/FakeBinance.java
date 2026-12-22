@@ -2,6 +2,10 @@ package com.meaivision.trading.binance.spot;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.OrderEventListener;
+import com.meaivision.trading.base.spot.contract.DirectScheduler;
+import com.meaivision.trading.base.spot.contract.FakeVenueServer;
+import com.meaivision.trading.base.spot.contract.FakeVenueServer.Answer;
+import com.meaivision.trading.base.spot.contract.FakeVenueServer.Request;
 import com.meaivision.trading.base.spot.exception.DuplicateOrderException;
 import com.meaivision.trading.base.spot.exception.InsufficientBalanceException;
 import com.meaivision.trading.base.spot.exception.SpotException;
@@ -20,19 +24,10 @@ import com.meaivision.trading.base.spot.model.SpotOrderStatus;
 import com.meaivision.trading.base.spot.model.SpotOrderType;
 import com.meaivision.trading.base.spot.model.TradingStatus;
 import com.meaivision.trading.base.spot.model.Trigger;
-import com.meaivision.trading.base.transport.stream.StreamConnection;
-import com.meaivision.trading.base.transport.stream.StreamConnector;
-import com.meaivision.trading.base.transport.stream.StreamHandler;
 import com.meaivision.trading.base.util.JsonUtils;
 import com.meaivision.trading.simulator.SimulatedExchange;
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
-import java.io.IOException;
 import java.math.BigDecimal;
-import java.net.InetSocketAddress;
 import java.net.URI;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -40,8 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -55,25 +48,12 @@ final class FakeBinance implements AutoCloseable {
   static final Instrument BTC = new Instrument("BTC", "USDT");
   static final ApiCredentials KEYS = new ApiCredentials("test-key", "test-secret", null);
 
-  static {
-    // without it every answer of the JDK's server waits for a delayed acknowledgement
-    System.setProperty("sun.net.httpserver.nodelay", "true");
-  }
-
   final SimulatedExchange market = new SimulatedExchange();
-  final List<String> calls = new ArrayList<>();
   private final BinanceSigner signer = new BinanceSigner(KEYS);
   private final Map<String, ClientOrderId> orderIds = new ConcurrentHashMap<>();
-  private final ExecutorService threads = Executors.newCachedThreadPool();
-  private final HttpServer server;
   private final Map<ClientOrderId, ProtectiveExit> pairs = new ConcurrentHashMap<>();
-  private StreamHandler stream;
+  private final FakeVenueServer server;
   private int cancellations;
-
-  /** When set, the next order call is carried out but answered with this instead. */
-  private String lostAnswer;
-
-  private int lostStatus;
   private boolean refuseSubscription;
 
   FakeBinance(BigDecimal price) {
@@ -87,28 +67,21 @@ final class FakeBinance implements AutoCloseable {
             TradingStatus.TRADING));
     market.deposit("USDT", new BigDecimal("1000"));
     market.trade(BTC, price, BigDecimal.ONE);
-    try {
-      server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-    } catch (IOException e) {
-      throw new IllegalStateException(e);
-    }
-    server.createContext("/", this::serve);
-    server.setExecutor(threads);
-    server.start();
+    server =
+        new FakeVenueServer(
+            this::serve, text -> subscribe(JsonUtils.convertToJsonTree(text)));
   }
 
   BinanceEndpoints endpoints() {
-    URI rest = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
-    return new BinanceEndpoints(rest, URI.create("ws://unused"));
+    return new BinanceEndpoints(server.rest(), URI.create("ws://unused"));
   }
 
   BinanceSpotExchange open() {
-    return BinanceSpotExchange.open(endpoints(), KEYS, connector(), new DirectScheduler());
+    return BinanceSpotExchange.open(endpoints(), KEYS, server.connector(), new DirectScheduler());
   }
 
   void answerNextOrderWith(int status, String body) {
-    lostStatus = status;
-    lostAnswer = body;
+    server.answerNextWriteWith(status, body);
   }
 
   void refuseSubscriptions() {
@@ -117,31 +90,16 @@ final class FakeBinance implements AutoCloseable {
 
   /** A message as it is, to test what the adapter does with one it cannot read. */
   void sendRaw(String message) {
-    stream.onMessage(message);
+    server.push(message);
+  }
+
+  List<String> calls() {
+    return server.calls();
   }
 
   @Override
   public void close() {
-    server.stop(0);
-    threads.shutdownNow();
-  }
-
-  private StreamConnector connector() {
-    return handler -> {
-      stream = handler;
-      return new StreamConnection() {
-        @Override
-        public void send(String text) {
-          subscribe(JsonUtils.convertToJsonTree(text));
-        }
-
-        @Override
-        public void ping() {}
-
-        @Override
-        public void close() {}
-      };
-    };
+    server.close();
   }
 
   private void subscribe(JsonNode request) {
@@ -160,10 +118,10 @@ final class FakeBinance implements AutoCloseable {
             && signer.hmac(payload).equals(signature)
             && request.path("params").path("timestamp").isIntegralNumber();
     if (refuseSubscription || !genuine) {
-      stream.onMessage("{\"status\":401,\"error\":{\"code\":-2015,\"msg\":\"Invalid API-key.\"}}");
+      server.push("{\"status\":401,\"error\":{\"code\":-2015,\"msg\":\"Invalid API-key.\"}}");
       return;
     }
-    stream.onMessage("{\"status\":200,\"result\":{\"subscriptionId\":0}}");
+    server.push("{\"status\":200,\"result\":{\"subscriptionId\":0}}");
     market
         .events()
         .subscribe(
@@ -215,47 +173,28 @@ final class FakeBinance implements AutoCloseable {
   }
 
   private void send(Map<String, Object> event) {
-    stream.onMessage(JsonUtils.convertToJson(Map.of("subscriptionId", 0, "event", event)));
+    server.pushJson(Map.of("subscriptionId", 0, "event", event));
   }
 
-  private void serve(HttpExchange exchange) throws IOException {
-    String path = exchange.getRequestURI().getPath();
-    String method = exchange.getRequestMethod();
-    String raw = exchange.getRequestURI().getRawQuery();
-    synchronized (calls) {
-      calls.add(method + " " + path);
-    }
-    int status = 200;
-    Object answer;
+  private Answer serve(Request request) {
     try {
-      Map<String, String> query = parse(raw);
-      if (query.containsKey("signature")) {
-        verify(exchange, raw, query);
+      if (request.query().containsKey("signature")) {
+        verify(request);
       }
-      answer = handle(method, path, query);
+      return new Answer(200, handle(request.method(), request.path(), request.query()));
     } catch (SpotException e) {
-      status = 400;
-      answer = refusal(e);
+      return new Answer(400, refusal(e));
     } catch (RuntimeException e) {
-      status = 400;
-      answer = Map.of("code", -1100, "msg", "fake: " + e);
+      return new Answer(400, Map.of("code", -1100, "msg", "fake: " + e));
     }
-    String body = JsonUtils.convertToJson(answer);
-    if (lostAnswer != null && !method.equals("GET")) {
-      status = lostStatus;
-      body = lostAnswer;
-      lostAnswer = null;
-    }
-    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-    exchange.sendResponseHeaders(status, bytes.length);
-    exchange.getResponseBody().write(bytes);
-    exchange.close();
   }
 
-  private void verify(HttpExchange exchange, String raw, Map<String, String> query) {
+  private void verify(Request request) {
+    String raw = request.rawQuery();
+    Map<String, String> query = request.query();
     String payload = raw.substring(0, raw.indexOf("&signature="));
     long age = System.currentTimeMillis() - Long.parseLong(query.get("timestamp"));
-    if (!KEYS.apiKey().equals(exchange.getRequestHeaders().getFirst("X-MBX-APIKEY"))
+    if (!KEYS.apiKey().equals(request.header().apply("X-MBX-APIKEY"))
         || !signer.hmac(payload).equals(query.get("signature"))
         || Math.abs(age) > Long.parseLong(query.get("recvWindow"))) {
       throw new IllegalStateException("bad signature, key or time stamp: " + payload);
@@ -499,18 +438,5 @@ final class FakeBinance implements AutoCloseable {
       return Map.of("code", -2010, "msg", "Duplicate order sent.");
     }
     return Map.of("code", -1013, "msg", "Filter failure: " + e.getMessage());
-  }
-
-  private static Map<String, String> parse(String raw) {
-    Map<String, String> query = new LinkedHashMap<>();
-    if (raw != null) {
-      for (String pair : raw.split("&")) {
-        int equals = pair.indexOf('=');
-        query.put(
-            pair.substring(0, equals),
-            URLDecoder.decode(pair.substring(equals + 1), StandardCharsets.UTF_8));
-      }
-    }
-    return query;
   }
 }

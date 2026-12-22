@@ -1,10 +1,10 @@
-package com.meaivision.trading.binance.spot;
+package com.meaivision.trading.base.spot.contract;
 
 import com.meaivision.trading.base.transport.stream.Scheduler;
 import java.time.Duration;
 
 /** Runs at once on the caller's thread, so a test sees events as soon as a call returns. */
-final class DirectScheduler implements Scheduler {
+public final class DirectScheduler implements Scheduler {
 
   @Override
   public void execute(Runnable task) {
