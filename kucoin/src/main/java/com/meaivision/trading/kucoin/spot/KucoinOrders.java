@@ -28,13 +28,15 @@ final class KucoinOrders implements SpotOrders {
   private static final String ORDERS = "/api/v1/hf/orders";
 
   private final KucoinApi api;
+  private final KucoinInstruments instruments;
   private final ReadBack readBack;
 
   /** KuCoin's trades name an order only by KuCoin's id. */
   private final RecentMap<String, ClientOrderId> names = new RecentMap<>();
 
-  KucoinOrders(KucoinApi api, Consumer<Duration> pause) {
+  KucoinOrders(KucoinApi api, KucoinInstruments instruments, Consumer<Duration> pause) {
     this.api = api;
+    this.instruments = instruments;
     this.readBack = new ReadBack(pause);
   }
 
@@ -75,6 +77,23 @@ final class KucoinOrders implements SpotOrders {
   }
 
   /** The caller's name of the order KuCoin calls {@code orderId}. */
+  /** KuCoin lists open orders by pair only, so it is first asked which pairs have any. */
+  @Override
+  public List<Order> open() {
+    List<String> symbols =
+        api.get(
+            ORDERS + "/active/symbols",
+            Map.of(),
+            data -> {
+              List<String> listed = new ArrayList<>();
+              data.path("symbols").forEach(symbol -> listed.add(symbol.asText()));
+              return listed;
+            });
+    return symbols.stream()
+        .flatMap(symbol -> open(instruments.instrument(symbol)).stream())
+        .toList();
+  }
+
   ClientOrderId nameOf(String orderId, Instrument instrument) {
     Optional<ClientOrderId> known = names.get(orderId);
     if (known.isPresent()) {

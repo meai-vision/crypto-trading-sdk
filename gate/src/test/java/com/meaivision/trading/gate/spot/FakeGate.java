@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
 /**
  * Gate's protocol, as its documentation describes it, in front of the simulated exchange. It shows
@@ -198,7 +199,8 @@ final class FakeGate implements AutoCloseable {
     }
     return switch (request.method() + " " + path) {
       case "GET /spot/time" -> Map.of("server_time", System.currentTimeMillis());
-      case "GET /spot/accounts" -> accounts(query.get("currency"));
+      case "GET /spot/accounts" -> accounts();
+      case "GET /spot/open_orders" -> openByPair();
       case "GET /spot/orders" -> list(query.get("status"));
       case "GET /spot/my_trades" -> trades(query);
       case "POST /spot/orders" -> place(JsonUtils.convertToJsonTree(request.body()));
@@ -221,13 +223,16 @@ final class FakeGate implements AutoCloseable {
         "trade_status", "tradable");
   }
 
-  private Object accounts(String currency) {
-    var balance = market.account().balance(currency);
-    return List.of(
-        Map.of(
-            "currency", currency,
-            "available", balance.free().toPlainString(),
-            "locked", balance.locked().toPlainString()));
+  private Object accounts() {
+    return Stream.of("BTC", "USDT")
+        .map(market.account()::balance)
+        .map(
+            balance ->
+                Map.of(
+                    "currency", balance.asset(),
+                    "available", balance.free().toPlainString(),
+                    "locked", balance.locked().toPlainString()))
+        .toList();
   }
 
   private List<Order> all() {
@@ -246,11 +251,18 @@ final class FakeGate implements AutoCloseable {
         .orElseThrow(() -> new UnknownOrderException("Order not found"));
   }
 
-  private Object list(String status) {
+  private Object openByPair() {
+    List<Object> open = list("open");
+    return open.isEmpty()
+        ? List.of()
+        : List.of(Map.of("currency_pair", "BTC_USDT", "total", open.size(), "orders", open));
+  }
+
+  private List<Object> list(String status) {
     boolean open = "open".equals(status);
     return all().stream()
         .filter(order -> order.status().isOpen() == open)
-        .map(this::describe)
+        .<Object>map(this::describe)
         .toList();
   }
 

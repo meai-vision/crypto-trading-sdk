@@ -80,24 +80,46 @@ final class OkxOrders implements SpotOrders {
   @Override
   public List<Order> open(Instrument instrument) {
     List<Order> open = new ArrayList<>();
-    Map<String, String> query = new LinkedHashMap<>();
-    query.put("instType", OkxOrderMapper.SPOT);
-    query.put("instId", OkxOrderMapper.instId(instrument));
-    query.put("limit", Integer.toString(PAGE));
-    JsonNode page;
-    do {
-      page = api.get("/api/v5/trade/orders-pending", query, data -> data);
-      for (JsonNode node : page) {
-        open.add(read(node, instrument));
-      }
-      if (!page.isEmpty()) {
-        query.put("after", page.get(page.size() - 1).path("ordId").asText());
-      }
-    } while (page.size() == PAGE);
+    for (JsonNode node : pending(Map.of("instId", OkxOrderMapper.instId(instrument)))) {
+      open.add(read(node, instrument));
+    }
     for (JsonNode algo : algos.waiting(instrument)) {
       open.add(readAlgo(algo, instrument));
     }
     return open;
+  }
+
+  @Override
+  public List<Order> open() {
+    List<Order> open = new ArrayList<>();
+    for (JsonNode node : pending(Map.of())) {
+      open.add(read(node, instrumentOf(node)));
+    }
+    for (JsonNode algo : algos.waiting()) {
+      open.add(readAlgo(algo, instrumentOf(algo)));
+    }
+    return open;
+  }
+
+  private Instrument instrumentOf(JsonNode order) {
+    return instruments.instrument(text(order, "instId"));
+  }
+
+  private List<JsonNode> pending(Map<String, String> which) {
+    Map<String, String> query = new LinkedHashMap<>();
+    query.put("instType", OkxOrderMapper.SPOT);
+    query.putAll(which);
+    query.put("limit", Integer.toString(PAGE));
+    List<JsonNode> pending = new ArrayList<>();
+    JsonNode page;
+    do {
+      page = api.get("/api/v5/trade/orders-pending", query, data -> data);
+      page.forEach(pending::add);
+      if (!page.isEmpty()) {
+        query.put("after", page.get(page.size() - 1).path("ordId").asText());
+      }
+    } while (page.size() == PAGE);
+    return pending;
   }
 
   private Order placeNow(NewOrder order) {

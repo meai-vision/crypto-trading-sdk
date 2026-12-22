@@ -72,7 +72,7 @@ public final class KucoinSpotExchange implements SpotExchange {
     this.api = new KucoinApi(transport(rest, signer, errors), errors);
     this.instruments = new KucoinInstruments(api, Clock.systemUTC());
     this.clockKeeper = new ClockKeeper(clock, instruments::serverTime, scheduler);
-    this.orders = new KucoinOrders(api, pause);
+    this.orders = new KucoinOrders(api, instruments, pause);
     this.account = new KucoinAccount(api, orders, clock);
     this.events =
         new KucoinOrderEvents(

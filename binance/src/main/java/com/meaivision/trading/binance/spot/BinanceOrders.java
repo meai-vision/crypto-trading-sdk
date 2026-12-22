@@ -31,6 +31,7 @@ final class BinanceOrders implements SpotOrders, ProtectiveOrders {
   private static final int REMEMBERED_IDS = 10_000;
 
   private final BinanceApi api;
+  private final BinanceInstruments instruments;
   private final ServerClock clock;
 
   /** Binance's order number to the caller's id, which its list of trades does not carry. */
@@ -42,8 +43,9 @@ final class BinanceOrders implements SpotOrders, ProtectiveOrders {
         }
       };
 
-  BinanceOrders(BinanceApi api, ServerClock clock) {
+  BinanceOrders(BinanceApi api, BinanceInstruments instruments, ServerClock clock) {
     this.api = api;
+    this.instruments = instruments;
     this.clock = clock;
   }
 
@@ -105,19 +107,34 @@ final class BinanceOrders implements SpotOrders, ProtectiveOrders {
 
   @Override
   public List<Order> open(Instrument instrument) {
+    return openOrders(Map.of("symbol", BinanceOrderMapper.symbol(instrument)), 6).stream()
+        .map(node -> listed(node, instrument))
+        .toList();
+  }
+
+  @Override
+  public List<Order> open() {
+    return openOrders(Map.of(), 80).stream()
+        .map(node -> listed(node, instruments.instrument(text(node, "symbol"))))
+        .toList();
+  }
+
+  private List<JsonNode> openOrders(Map<String, String> parameters, int weight) {
     return api.signed(
         Method.GET,
         "/api/v3/openOrders",
-        Map.of("symbol", BinanceOrderMapper.symbol(instrument)),
-        6,
+        parameters,
+        weight,
         answer -> {
-          List<Order> open = new ArrayList<>();
-          for (JsonNode node : answer) {
-            ClientOrderId id = new ClientOrderId(text(node, "clientOrderId"));
-            open.add(remember(BinanceOrderMapper.order(node, instrument, id)));
-          }
+          List<JsonNode> open = new ArrayList<>();
+          answer.forEach(open::add);
           return open;
         });
+  }
+
+  private Order listed(JsonNode node, Instrument instrument) {
+    ClientOrderId id = new ClientOrderId(text(node, "clientOrderId"));
+    return remember(BinanceOrderMapper.order(node, instrument, id));
   }
 
   @Override

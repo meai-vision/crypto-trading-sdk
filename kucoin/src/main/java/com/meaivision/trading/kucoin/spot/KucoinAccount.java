@@ -10,7 +10,6 @@ import com.meaivision.trading.base.spot.model.Fill;
 import com.meaivision.trading.base.spot.model.Instrument;
 import com.meaivision.trading.base.transport.http.ServerClock;
 import com.meaivision.trading.base.util.JsonFields;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
@@ -40,18 +39,23 @@ final class KucoinAccount implements SpotAccount {
   }
 
   @Override
-  public Balance balance(String asset) {
+  public List<Balance> balances() {
     return api.get(
         "/api/v1/accounts",
-        Map.of("currency", asset, "type", "trade"),
+        Map.of("type", "trade"),
         data -> {
-          BigDecimal free = BigDecimal.ZERO;
-          BigDecimal locked = BigDecimal.ZERO;
+          Map<String, Balance> held = new LinkedHashMap<>();
           for (JsonNode account : data) {
-            free = free.add(number(account, "available"));
-            locked = locked.add(number(account, "holds"));
+            String asset = text(account, "currency");
+            Balance before = held.getOrDefault(asset, Balance.none(asset));
+            held.put(
+                asset,
+                new Balance(
+                    asset,
+                    before.free().add(number(account, "available")),
+                    before.locked().add(number(account, "holds"))));
           }
-          return new Balance(asset, free, locked);
+          return held.values().stream().filter(balance -> !balance.isEmpty()).toList();
         });
   }
 

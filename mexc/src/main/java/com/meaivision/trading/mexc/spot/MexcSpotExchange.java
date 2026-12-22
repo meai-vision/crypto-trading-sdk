@@ -68,7 +68,7 @@ public final class MexcSpotExchange implements SpotExchange {
     MexcApi api = new MexcApi(transport(rest, signer, errors), errors);
     this.instruments = new MexcInstruments(api, Clock.systemUTC());
     this.clockKeeper = new ClockKeeper(clock, instruments::serverTime, scheduler);
-    this.orders = new MexcOrders(api, pause);
+    this.orders = new MexcOrders(api, instruments, pause);
     this.account = new MexcAccount(api, orders, clock);
     MexcListenKey listenKey = new MexcListenKey(api, scheduler);
     this.events =

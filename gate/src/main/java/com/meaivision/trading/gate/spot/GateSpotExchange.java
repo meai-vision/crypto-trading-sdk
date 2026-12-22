@@ -57,7 +57,7 @@ public final class GateSpotExchange implements SpotExchange {
     GateApi api = new GateApi(transport(endpoints, signer, errors));
     this.instruments = new GateInstruments(api, Clock.systemUTC());
     this.clockKeeper = new ClockKeeper(clock, instruments::serverTime, scheduler);
-    this.orders = new GateOrders(api);
+    this.orders = new GateOrders(api, instruments);
     this.account = new GateAccount(api, clock);
     this.events = new GateOrderEvents(connector, scheduler, signer, clock, instruments, orders);
   }

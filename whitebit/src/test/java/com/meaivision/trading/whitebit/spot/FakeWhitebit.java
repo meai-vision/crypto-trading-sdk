@@ -11,6 +11,7 @@ import com.meaivision.trading.base.spot.exception.InsufficientBalanceException;
 import com.meaivision.trading.base.spot.exception.SpotException;
 import com.meaivision.trading.base.spot.exception.UnknownOrderException;
 import com.meaivision.trading.base.spot.model.ApiCredentials;
+import com.meaivision.trading.base.spot.model.Balance;
 import com.meaivision.trading.base.spot.model.Capabilities;
 import com.meaivision.trading.base.spot.model.ClientOrderId;
 import com.meaivision.trading.base.spot.model.Fill;
@@ -37,6 +38,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * WhiteBIT's protocol, as its documentation and the ccxt library describe it, in front of the
@@ -217,7 +220,7 @@ final class FakeWhitebit implements AutoCloseable {
       case "/api/v4/public/ticker" ->
           Map.of("BTC_USDT", Map.of("last_price", last.toPlainString()));
       case "/api/v4/profile/websocket_token" -> Map.of("websocket_token", TOKEN);
-      case "/api/v4/trade-account/balance" -> balance(body.path("ticker").asText());
+      case "/api/v4/trade-account/balance" -> balances();
       case "/api/v4/orders" -> open(body);
       case "/api/v4/trade-account/order/history" -> history(body);
       case "/api/v4/trade-account/executed-history" -> trades(body);
@@ -244,10 +247,16 @@ final class FakeWhitebit implements AutoCloseable {
             "type", "spot"));
   }
 
-  private Object balance(String asset) {
-    var balance = market.account().balance(asset);
-    return Map.of(
-        "available", balance.free().toPlainString(), "freeze", balance.locked().toPlainString());
+  private Object balances() {
+    return Stream.of("BTC", "USDT")
+        .map(market.account()::balance)
+        .collect(
+            Collectors.toMap(
+                Balance::asset,
+                balance ->
+                    Map.of(
+                        "available", balance.free().toPlainString(),
+                        "freeze", balance.locked().toPlainString())));
   }
 
   private List<Order> all() {
@@ -335,6 +344,7 @@ final class FakeWhitebit implements AutoCloseable {
 
   private Map<String, Object> describe(Order order) {
     Map<String, Object> item = common(order);
+    item.put("market", "BTC_USDT");
     item.put("orderId", number(order));
     item.put("timestamp", seconds(order.updatedAt()));
     item.put("left", order.remainingQuantity().toPlainString());

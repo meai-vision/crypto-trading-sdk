@@ -14,6 +14,7 @@ import com.meaivision.trading.base.spot.exception.InsufficientBalanceException;
 import com.meaivision.trading.base.spot.exception.NotSupportedException;
 import com.meaivision.trading.base.spot.exception.OrderRejectedException;
 import com.meaivision.trading.base.spot.exception.UnknownOrderException;
+import com.meaivision.trading.base.spot.model.Balance;
 import com.meaivision.trading.base.spot.model.ClientOrderId;
 import com.meaivision.trading.base.spot.model.Fill;
 import com.meaivision.trading.base.spot.model.Instrument;
@@ -28,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -171,6 +173,51 @@ public abstract class SpotExchangeContract {
         List.of(waiting.clientOrderId()),
         exchange.orders().open(instrument).stream().map(Order::clientOrderId).toList());
     assertEquals(SpotOrderStatus.FILLED, now(filled).status());
+  }
+
+  @Test
+  void theWholeAccountListsOnlyWhatIsHeld() {
+    assertEquals(List.of(instrument.quote()), assetsHeld());
+
+    holdOne();
+
+    assertEquals(Set.of(instrument.base(), instrument.quote()), Set.copyOf(assetsHeld()));
+    for (Balance listed : exchange.account().balances()) {
+      Balance asked = exchange.account().balance(listed.asset());
+      assertNumber(asked.free().toPlainString(), listed.free());
+      assertNumber(asked.locked().toPlainString(), listed.locked());
+    }
+  }
+
+  private List<String> assetsHeld() {
+    return exchange.account().balances().stream().map(Balance::asset).toList();
+  }
+
+  @Test
+  void theOpenOrdersOfTheWholeAccountAreThoseThatStillWait() {
+    NewOrder waiting = buy("1", "90");
+    NewOrder filled = buy("1", "100");
+    exchange.orders().place(waiting);
+    exchange.orders().place(filled);
+
+    List<Order> open = exchange.orders().open();
+
+    assertEquals(
+        List.of(waiting.clientOrderId()), open.stream().map(Order::clientOrderId).toList());
+    assertEquals(instrument, open.getFirst().instrument());
+  }
+
+  @Test
+  void aWaitingStopIsAmongTheOpenOrdersOfTheAccount() {
+    assumeTrue(exchange.capabilities().conditionalMarket());
+    NewOrder stop =
+        NewOrder.market(instrument, Side.SELL, holdOne(), ClientOrderId.random())
+            .when(new Trigger(number("85"), Trigger.Direction.FALLS_TO));
+    exchange.orders().place(stop);
+
+    assertEquals(
+        List.of(stop.clientOrderId()),
+        exchange.orders().open().stream().map(Order::clientOrderId).toList());
   }
 
   @Test

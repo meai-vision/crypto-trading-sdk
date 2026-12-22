@@ -1,6 +1,7 @@
 package com.meaivision.trading.whitebit.spot;
 
 import static com.meaivision.trading.base.util.JsonFields.number;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.ReadBack;
@@ -31,6 +32,7 @@ final class WhitebitOrders implements SpotOrders {
   private static final int PAGE = 100;
 
   private final WhitebitApi api;
+  private final WhitebitInstruments instruments;
   private final ReadBack readBack;
 
   /** By WhiteBIT's id. An order that has closed never changes again. */
@@ -38,8 +40,9 @@ final class WhitebitOrders implements SpotOrders {
 
   private final RecentMap<ClientOrderId, String> exchangeIds = new RecentMap<>();
 
-  WhitebitOrders(WhitebitApi api, ReadBack readBack) {
+  WhitebitOrders(WhitebitApi api, WhitebitInstruments instruments, ReadBack readBack) {
     this.api = api;
+    this.instruments = instruments;
     this.readBack = readBack;
   }
 
@@ -105,15 +108,31 @@ final class WhitebitOrders implements SpotOrders {
 
   @Override
   public List<Order> open(Instrument instrument) {
-    List<Order> open = new ArrayList<>();
+    return unexecuted(market(instrument)).stream()
+        .map(node -> WhitebitOrderMapper.listed(node, instrument, false))
+        .toList();
+  }
+
+  @Override
+  public List<Order> open() {
+    return unexecuted(Map.of()).stream()
+        .map(
+            node ->
+                WhitebitOrderMapper.listed(
+                    node, instruments.instrument(text(node, "market")), false))
+        .toList();
+  }
+
+  private List<JsonNode> unexecuted(Map<String, Object> which) {
+    List<JsonNode> unexecuted = new ArrayList<>();
     for (int offset = 0; ; offset += PAGE) {
-      Map<String, Object> query = market(instrument);
+      Map<String, Object> query = new LinkedHashMap<>(which);
       query.put("limit", PAGE);
       query.put("offset", offset);
       JsonNode page = api.query(OPEN, query, answer -> answer);
-      page.forEach(node -> open.add(WhitebitOrderMapper.listed(node, instrument, false)));
+      page.forEach(unexecuted::add);
       if (page.size() < PAGE) {
-        return open;
+        return unexecuted;
       }
     }
   }

@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /**
  * OKX's protocol, as far as its documentation could be read, in front of the simulated exchange. It
@@ -261,7 +262,7 @@ final class FakeOkx implements AutoCloseable {
           List.of(Map.of("ts", Long.toString(System.currentTimeMillis())));
       case "GET /api/v5/public/instruments" -> instruments(query.get("instId"));
       case "GET /api/v5/market/ticker" -> List.of(Map.of("last", price.toPlainString()));
-      case "GET /api/v5/account/balance" -> balance(query.get("ccy"));
+      case "GET /api/v5/account/balance" -> balances();
       case "GET /api/v5/trade/order" -> List.of(ordinary(query));
       case "GET /api/v5/trade/orders-pending" -> pending(false);
       case "GET /api/v5/trade/order-algo" -> List.of(algo(query.get("algoClOrdId")));
@@ -293,14 +294,18 @@ final class FakeOkx implements AutoCloseable {
             "minSz", "0.06"));
   }
 
-  private Object balance(String ccy) {
-    var balance = market.account().balance(ccy);
-    Map<String, String> held =
-        Map.of(
-            "ccy", ccy,
-            "availBal", balance.free().toPlainString(),
-            "frozenBal", balance.locked().toPlainString());
-    return List.of(Map.of("details", List.of(held)));
+  private Object balances() {
+    List<Object> details =
+        Stream.of("BTC", "USDT")
+            .map(market.account()::balance)
+            .<Object>map(
+                balance ->
+                    Map.of(
+                        "ccy", balance.asset(),
+                        "availBal", balance.free().toPlainString(),
+                        "frozenBal", balance.locked().toPlainString()))
+            .toList();
+    return List.of(Map.of("details", details));
   }
 
   /** The name of the ordinary order a conditional one made: nobody gave it one. */
@@ -352,7 +357,7 @@ final class FakeOkx implements AutoCloseable {
   }
 
   private Object pending(boolean conditional) {
-    return market.orders().open(BTC).stream()
+    return market.orders().open().stream()
         .filter(order -> isWaitingAlgo(order) == conditional)
         .map(order -> conditional ? describeAlgo(order) : describe(order))
         .toList();

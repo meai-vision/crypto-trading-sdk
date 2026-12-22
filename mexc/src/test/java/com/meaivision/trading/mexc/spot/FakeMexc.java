@@ -241,8 +241,7 @@ final class FakeMexc implements AutoCloseable {
       case "GET /api/v3/exchangeInfo" -> Map.of("symbols", symbols(query.get("symbol")));
       case "GET /api/v3/account" -> account();
       case "GET /api/v3/order" -> describe(find(query));
-      case "GET /api/v3/openOrders" ->
-          market.orders().open(BTC).stream().map(this::describe).toList();
+      case "GET /api/v3/openOrders" -> market.orders().open().stream().map(this::describe).toList();
       case "GET /api/v3/myTrades" -> trades(query);
       case "POST /api/v3/order" -> place(query);
       case "DELETE /api/v3/order" -> cancel(query);

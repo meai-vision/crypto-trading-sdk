@@ -33,7 +33,7 @@ building blocks you need.
 
 ## ✨ What works today
 
-Unified spot trading: instruments, balances, past trades, limit orders, order events.
+Unified spot trading: instruments, balances, past trades, limit orders, open orders, order events.
 
 | Exchange | Market buy in coins | Stop on the exchange | Take and stop as a pair | Test environment | Run with an account |
 |---|---|---|---|---|---|
@@ -77,6 +77,11 @@ What a program on this contract must do:
 - Sell what the balance holds: a fee taken in the bought coin leaves less than was bought.
 - Size a buy above `InstrumentRules.minSellableQuantity` at the price it would be given up at.
 - Ask `capabilities()` before relying on a stop: not every exchange can hold one.
+
+To reconcile after a restart, ask for the whole account: `account().balances()` lists every asset held and
+`orders().open()` every waiting order on all pairs. They cost far more of an exchange's allowance than the calls for
+one asset or pair, so do not poll them. See
+[what each exchange gives](docs/SPOT-TRADING-PLAN.md#listings-of-the-whole-account-trex-12).
 
 The `base` test jar carries `SpotExchangeContract`, the tests every implementation must pass.
 

@@ -79,8 +79,8 @@ public final class SimulatedExchange implements SpotExchange {
   public SpotAccount account() {
     return new SpotAccount() {
       @Override
-      public Balance balance(String asset) {
-        return ledger.balance(asset);
+      public List<Balance> balances() {
+        return ledger.balances();
       }
 
       @Override

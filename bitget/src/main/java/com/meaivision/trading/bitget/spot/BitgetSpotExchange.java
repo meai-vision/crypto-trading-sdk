@@ -67,7 +67,7 @@ public final class BitgetSpotExchange implements SpotExchange {
     BitgetApi api = new BitgetApi(transport(rest, signer, errors), errors);
     this.instruments = new BitgetInstruments(api, Clock.systemUTC());
     this.clockKeeper = new ClockKeeper(clock, instruments::serverTime, scheduler);
-    this.orders = new BitgetOrders(api, pause);
+    this.orders = new BitgetOrders(api, instruments, pause);
     this.account = new BitgetAccount(api, orders);
     this.events =
         new BitgetOrderEvents(

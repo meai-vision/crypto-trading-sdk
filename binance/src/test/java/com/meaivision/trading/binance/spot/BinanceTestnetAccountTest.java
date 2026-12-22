@@ -37,6 +37,8 @@ class BinanceTestnetAccountTest {
       Instant dayAgo = exchange.instruments().serverTime().minus(Duration.ofDays(1));
       System.out.println("fills in the last day: " + account.fills(INSTRUMENT, dayAgo).size());
       System.out.println("open orders: " + exchange.orders().open(INSTRUMENT).size());
+      System.out.println("assets held: " + account.balances().size());
+      System.out.println("open orders of the account: " + exchange.orders().open().size());
       awaitEventStream(exchange);
     }
   }

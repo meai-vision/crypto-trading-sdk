@@ -102,6 +102,11 @@ final class MatchingBook implements SpotOrders, ProtectiveOrders {
   }
 
   @Override
+  public synchronized List<Order> open() {
+    return orders.values().stream().filter(Holding::isOpen).map(Holding::snapshot).toList();
+  }
+
+  @Override
   public List<Order> place(ProtectiveExit exit) {
     return thenDeliver(() -> acceptPair(exit));
   }

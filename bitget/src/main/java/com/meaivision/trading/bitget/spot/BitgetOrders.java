@@ -29,13 +29,15 @@ final class BitgetOrders implements SpotOrders {
   private static final int PAGE = 100;
 
   private final BitgetApi api;
+  private final BitgetInstruments instruments;
   private final ReadBack readBack;
 
   /** Bitget's trades name an order only by Bitget's id. */
   private final RecentMap<String, ClientOrderId> names = new RecentMap<>();
 
-  BitgetOrders(BitgetApi api, Consumer<Duration> pause) {
+  BitgetOrders(BitgetApi api, BitgetInstruments instruments, Consumer<Duration> pause) {
     this.api = api;
+    this.instruments = instruments;
     this.readBack = new ReadBack(pause);
   }
 
@@ -81,21 +83,31 @@ final class BitgetOrders implements SpotOrders {
 
   @Override
   public List<Order> open(Instrument instrument) {
-    List<Order> open = new ArrayList<>();
-    Map<String, String> query = new LinkedHashMap<>();
-    query.put("symbol", BitgetOrderMapper.symbol(instrument));
+    return unfilled(Map.of("symbol", BitgetOrderMapper.symbol(instrument))).stream()
+        .map(node -> read(node, instrument))
+        .toList();
+  }
+
+  @Override
+  public List<Order> open() {
+    return unfilled(Map.of()).stream()
+        .map(node -> read(node, instruments.instrument(text(node, "symbol"))))
+        .toList();
+  }
+
+  private List<JsonNode> unfilled(Map<String, String> which) {
+    Map<String, String> query = new LinkedHashMap<>(which);
     query.put("limit", Integer.toString(PAGE));
+    List<JsonNode> unfilled = new ArrayList<>();
     JsonNode page;
     do {
       page = api.get("/api/v2/spot/trade/unfilled-orders", query, data -> data);
-      for (JsonNode node : page) {
-        open.add(read(node, instrument));
-      }
+      page.forEach(unfilled::add);
       if (!page.isEmpty()) {
         query.put("idLessThan", page.get(page.size() - 1).path("orderId").asText());
       }
     } while (page.size() == PAGE);
-    return open;
+    return unfilled;
   }
 
   /** The caller's name of the order Bitget calls {@code orderId}. */

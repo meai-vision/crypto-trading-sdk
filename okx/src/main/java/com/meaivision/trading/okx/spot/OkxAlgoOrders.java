@@ -61,6 +61,11 @@ final class OkxAlgoOrders {
     return list("/api/v5/trade/orders-algo-pending", query(instrument));
   }
 
+  /** The waiting orders of all instruments. */
+  List<JsonNode> waiting() {
+    return list("/api/v5/trade/orders-algo-pending", query());
+  }
+
   /** The name of each conditional order behind the ordinary orders it made, by their ids. */
   Map<String, String> namesByOrderId(Instrument instrument) {
     Map<String, String> query = query(instrument);
@@ -121,10 +126,15 @@ final class OkxAlgoOrders {
   }
 
   private static Map<String, String> query(Instrument instrument) {
+    Map<String, String> query = query();
+    query.put("instId", OkxOrderMapper.instId(instrument));
+    return query;
+  }
+
+  private static Map<String, String> query() {
     Map<String, String> query = new LinkedHashMap<>();
     query.put("ordType", OkxOrderMapper.TRIGGER);
     query.put("instType", OkxOrderMapper.SPOT);
-    query.put("instId", OkxOrderMapper.instId(instrument));
     query.put("limit", Integer.toString(OkxOrders.PAGE));
     return query;
   }

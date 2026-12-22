@@ -97,8 +97,20 @@ final class BybitOrders implements SpotOrders {
 
   @Override
   public List<Order> open(Instrument instrument) {
-    List<Order> open = new ArrayList<>();
-    Map<String, String> query = spotSymbol(instrument);
+    return openOrders(spotSymbol(instrument)).stream().map(node -> read(node, instrument)).toList();
+  }
+
+  @Override
+  public List<Order> open() {
+    Map<String, String> query = new LinkedHashMap<>();
+    query.put("category", BybitOrderMapper.CATEGORY);
+    return openOrders(query).stream()
+        .map(node -> read(node, instruments.instrument(text(node, "symbol"))))
+        .toList();
+  }
+
+  private List<JsonNode> openOrders(Map<String, String> query) {
+    List<JsonNode> open = new ArrayList<>();
     query.put("openOnly", "0");
     query.put("limit", "50");
     String cursor = "";
@@ -107,9 +119,7 @@ final class BybitOrders implements SpotOrders {
         query.put("cursor", cursor);
       }
       JsonNode page = api.get(REALTIME, query, result -> result);
-      for (JsonNode node : page.path("list")) {
-        open.add(read(node, instrument));
-      }
+      page.path("list").forEach(open::add);
       cursor = page.path("list").isEmpty() ? "" : page.path("nextPageCursor").asText("");
     } while (!cursor.isEmpty());
     return open;

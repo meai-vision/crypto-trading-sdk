@@ -1,6 +1,7 @@
 package com.meaivision.trading.gate.spot;
 
 import static com.meaivision.trading.base.util.JsonFields.optional;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.SpotOrders;
@@ -33,10 +34,12 @@ final class GateOrders implements SpotOrders {
   private static final int CLOSED_PAGES = 3;
 
   private final GateApi api;
+  private final GateInstruments instruments;
   private final RecentMap<ClientOrderId, String> exchangeIds = new RecentMap<>();
 
-  GateOrders(GateApi api) {
+  GateOrders(GateApi api, GateInstruments instruments) {
     this.api = api;
+    this.instruments = instruments;
   }
 
   @Override
@@ -96,6 +99,30 @@ final class GateOrders implements SpotOrders {
         return open;
       }
     }
+  }
+
+  /** Gate lists all pairs at once; the pages count the orders within each pair. */
+  @Override
+  public List<Order> open() {
+    Map<String, Order> open = new LinkedHashMap<>();
+    boolean more = true;
+    for (int page = 1; more; page++) {
+      JsonNode pairs =
+          api.get(
+              "/spot/open_orders",
+              Map.of("limit", Integer.toString(PAGE), "page", Integer.toString(page)),
+              answer -> answer);
+      more = false;
+      for (JsonNode pair : pairs) {
+        Instrument instrument = instruments.instrument(text(pair, "currency_pair"));
+        for (JsonNode node : pair.path("orders")) {
+          Order order = read(node, instrument);
+          open.put(order.exchangeOrderId(), order);
+        }
+        more |= pair.path("orders").size() == PAGE;
+      }
+    }
+    return List.copyOf(open.values());
   }
 
   private Optional<Order> closed(Instrument instrument, ClientOrderId id) {

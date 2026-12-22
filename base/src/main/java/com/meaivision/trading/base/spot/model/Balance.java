@@ -16,4 +16,8 @@ public record Balance(String asset, BigDecimal free, BigDecimal locked) {
   public BigDecimal total() {
     return free.add(locked);
   }
+
+  public boolean isEmpty() {
+    return total().signum() == 0;
+  }
 }

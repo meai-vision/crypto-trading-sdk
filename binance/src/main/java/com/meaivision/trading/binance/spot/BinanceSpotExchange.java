@@ -52,7 +52,7 @@ public final class BinanceSpotExchange implements SpotExchange {
     BinanceApi api = new BinanceApi(transport(endpoints, signer, errors));
     this.instruments = new BinanceInstruments(api, Clock.systemUTC());
     this.clockKeeper = new ClockKeeper(clock, instruments::serverTime, scheduler);
-    this.orders = new BinanceOrders(api, clock);
+    this.orders = new BinanceOrders(api, instruments, clock);
     this.account = new BinanceAccount(api, orders);
     this.events =
         new BinanceOrderEvents(connector, scheduler, signer, clock, instruments, orders, errors);

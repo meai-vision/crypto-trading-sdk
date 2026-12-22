@@ -11,6 +11,7 @@ import com.meaivision.trading.base.spot.model.Instrument;
 import com.meaivision.trading.base.transport.http.ServerClock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,17 +36,18 @@ final class GateAccount implements SpotAccount {
   }
 
   @Override
-  public Balance balance(String asset) {
+  public List<Balance> balances() {
     return api.get(
         "/spot/accounts",
-        Map.of("currency", asset),
+        Map.of(),
         answer -> {
-          for (JsonNode held : answer) {
-            if (asset.equals(held.path("currency").asText())) {
-              return new Balance(asset, number(held, "available"), number(held, "locked"));
-            }
+          List<Balance> held = new ArrayList<>();
+          for (JsonNode asset : answer) {
+            held.add(
+                new Balance(
+                    text(asset, "currency"), number(asset, "available"), number(asset, "locked")));
           }
-          return Balance.none(asset);
+          return held.stream().filter(balance -> !balance.isEmpty()).toList();
         });
   }
 
