@@ -43,6 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Binance's protocol, as its documentation describes it, in front of the simulated exchange. It
@@ -65,6 +66,7 @@ final class FakeBinance implements AutoCloseable {
   private final Map<String, ClientOrderId> orderIds = new ConcurrentHashMap<>();
   private final ExecutorService threads = Executors.newCachedThreadPool();
   private final HttpServer server;
+  private final Map<ClientOrderId, ProtectiveExit> pairs = new ConcurrentHashMap<>();
   private StreamHandler stream;
   private int cancellations;
 
@@ -371,11 +373,25 @@ final class FakeBinance implements AutoCloseable {
   }
 
   private Object cancel(Map<String, String> query) {
-    Order canceled = market.orders().cancel(BTC, new ClientOrderId(query.get("origClientOrderId")));
-    Map<String, Object> answer = new LinkedHashMap<>(describe(canceled));
-    answer.put("origClientOrderId", canceled.clientOrderId().value());
-    answer.put("clientOrderId", "cancelRequest");
-    return answer;
+    ClientOrderId id = new ClientOrderId(query.get("origClientOrderId"));
+    Order canceled = market.orders().cancel(BTC, id);
+    ProtectiveExit pair = pairs.get(id);
+    if (pair == null) {
+      return cancellationReport(canceled);
+    }
+    // half of a pair takes the other with it, and the answer is about both: no order at the top
+    List<Object> reports =
+        Stream.of(pair.takeId(), pair.stopId())
+            .map(leg -> cancellationReport(market.orders().find(BTC, leg).orElseThrow()))
+            .toList();
+    return Map.of("contingencyType", "OCO", "orderReports", reports);
+  }
+
+  private Object cancellationReport(Order canceled) {
+    Map<String, Object> report = new LinkedHashMap<>(describe(canceled));
+    report.put("origClientOrderId", canceled.clientOrderId().value());
+    report.put("clientOrderId", "cancelRequest");
+    return report;
   }
 
   private Object pair(Map<String, String> query) {
@@ -393,6 +409,8 @@ final class FakeBinance implements AutoCloseable {
             new ClientOrderId(query.get("aboveClientOrderId")),
             new ClientOrderId(query.get("belowClientOrderId")));
     List<Order> placed = market.protection().orElseThrow().place(exit);
+    pairs.put(exit.takeId(), exit);
+    pairs.put(exit.stopId(), exit);
     return Map.of("orderReports", placed.stream().map(o -> describe(remember(o))).toList());
   }
 

@@ -2,6 +2,7 @@ package com.meaivision.trading.binance.spot;
 
 import static com.meaivision.trading.binance.spot.FakeBinance.BTC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,7 +14,9 @@ import com.meaivision.trading.base.spot.exception.OutcomeUnknownException;
 import com.meaivision.trading.base.spot.model.ClientOrderId;
 import com.meaivision.trading.base.spot.model.Instrument;
 import com.meaivision.trading.base.spot.model.NewOrder;
+import com.meaivision.trading.base.spot.model.Order;
 import com.meaivision.trading.base.spot.model.OrderEvent;
+import com.meaivision.trading.base.spot.model.ProtectiveExit;
 import com.meaivision.trading.base.spot.model.Side;
 import com.meaivision.trading.base.spot.model.SpotOrderStatus;
 import com.meaivision.trading.base.spot.model.Trigger;
@@ -114,6 +117,28 @@ class BinanceSpotExchangeTest {
     OrderEvent.OrderUpdated last = (OrderEvent.OrderUpdated) events.getLast();
     assertEquals(order.clientOrderId(), last.order().clientOrderId());
     assertEquals(SpotOrderStatus.CANCELED, last.order().status());
+  }
+
+  @Test
+  void cancellingHalfOfAPairReturnsThatOrderAndWithdrawsTheOther() {
+    exchange
+        .orders()
+        .place(NewOrder.market(BTC, Side.BUY, new BigDecimal("1"), ClientOrderId.random()));
+    ProtectiveExit exit =
+        new ProtectiveExit(
+            BTC,
+            new BigDecimal("0.5"),
+            new BigDecimal("120"),
+            new BigDecimal("80"),
+            ClientOrderId.random(),
+            ClientOrderId.random());
+    exchange.protection().orElseThrow().place(exit);
+
+    Order canceled = exchange.orders().cancel(BTC, exit.takeId());
+
+    assertEquals(exit.takeId(), canceled.clientOrderId());
+    assertEquals(SpotOrderStatus.CANCELED, canceled.status());
+    assertFalse(exchange.orders().find(BTC, exit.stopId()).orElseThrow().status().isOpen());
   }
 
   @Test

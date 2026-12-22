@@ -115,12 +115,14 @@ State (TREX-3): built. The contract suite passes against a fake written from Bin
 - `/api/v3/order/test` accepts the parameters of market, limit and all four conditional types on both sides, and refuses an order below the minimum;
 - the stream resubscribes after the socket is closed from our side, and after 60 s of silence.
 
-The order run has to confirm (`/api/v3/order/test` covers single orders only, not a pair):
+First order run on the testnet (2026-12-22):
 
-- orders rest, fill and cancel, the pair is accepted, and events have the documented fields;
-- whether a waiting conditional order locks funds (`Capabilities` says it does);
-- how the withdrawn half of a pair ends (cancelled or expired);
-- that `myTrades` with a start time alone returns everything since then.
+- a limit buy rested and was cancelled, a conditional buy waited and did lock funds, a market buy filled, events came with the expected fields;
+- the fee of a buy was taken from the bought coin (0.00034 bought, 0.00033966 received);
+- the pair was accepted, and cancelling one half cancelled both (status `CANCELED`);
+- **defect found and fixed:** the answer to cancelling half of a pair has no order at its top, so the adapter reported an unknown outcome although the cancellation had worked. The documentation does not describe this answer; the adapter now reads the order back. The fake had answered with a single order. Check this on every exchange that follows.
+
+Still to confirm: the run passes to its end (market sell, past fills), and that `myTrades` with a start time alone returns everything since then.
 
 `Capabilities` holds for the exchange as a whole; a symbol that does not allow stops or OCO rejects the order.
 

@@ -5,6 +5,8 @@ import static com.meaivision.trading.binance.spot.BinanceJson.text;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meaivision.trading.base.spot.ProtectiveOrders;
 import com.meaivision.trading.base.spot.SpotOrders;
+import com.meaivision.trading.base.spot.exception.OutcomeUnknownException;
+import com.meaivision.trading.base.spot.exception.SpotException;
 import com.meaivision.trading.base.spot.exception.UnknownOrderException;
 import com.meaivision.trading.base.spot.model.ClientOrderId;
 import com.meaivision.trading.base.spot.model.Instrument;
@@ -58,12 +60,31 @@ final class BinanceOrders implements SpotOrders, ProtectiveOrders {
 
   @Override
   public Order cancel(Instrument instrument, ClientOrderId clientOrderId) {
-    return api.signed(
-        Method.DELETE,
-        ORDER,
-        byId(instrument, clientOrderId),
-        1,
-        answer -> BinanceOrderMapper.order(answer, instrument, clientOrderId));
+    // For half of a pair Binance answers about the whole pair, with no order at the top, in a shape
+    // its documentation does not give for this call: the order is then read instead of guessed at.
+    Optional<Order> answered =
+        api.signed(
+            Method.DELETE,
+            ORDER,
+            byId(instrument, clientOrderId),
+            1,
+            answer ->
+                answer.has("side")
+                    ? Optional.of(BinanceOrderMapper.order(answer, instrument, clientOrderId))
+                    : Optional.empty());
+    return answered.orElseGet(() -> readCanceled(instrument, clientOrderId));
+  }
+
+  /** The cancellation is done, so a failure to read it must not look as if nothing happened. */
+  private Order readCanceled(Instrument instrument, ClientOrderId clientOrderId) {
+    String message = "The cancellation was accepted, but cannot be read back: " + clientOrderId;
+    Optional<Order> found;
+    try {
+      found = find(instrument, clientOrderId);
+    } catch (SpotException e) {
+      throw new OutcomeUnknownException(message, e);
+    }
+    return found.orElseThrow(() -> new OutcomeUnknownException(message));
   }
 
   @Override
