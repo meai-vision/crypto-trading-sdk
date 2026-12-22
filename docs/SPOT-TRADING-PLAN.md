@@ -1,6 +1,6 @@
 # Unified spot trading: staged plan for all exchanges (TREX-1)
 
-Status: plan only, nothing below is built. State of the code: `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
+Status: stage 0 is done, nothing else is built. The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
 
 ## Goal
 
@@ -13,7 +13,7 @@ A program written once against `base` can trade spot on any supported exchange, 
 | Binance | spot create/cancel, futures, wallet, market and user streams |
 | Bybit, OKX, WhiteBIT | wallet balances only |
 | KuCoin, Gate, Bitget, MEXC | no module |
-| Tests | one (risk calculator); CI runs `mvn clean compile`, so tests never run in CI |
+| Tests | few; until stage 0 the build picked a test runner too old for JUnit 5 and CI only compiled |
 
 ## Critical problems
 
@@ -22,7 +22,7 @@ Each can lose money, leave a position without an exit, or leak a key.
 | # | Problem | Effect on a trading program | Fix | Stage |
 |---|---|---|---|---|
 | R1 | `BinanceUserDataStream` uses a spot listenKey; Binance [retired it on 2026-02-20](https://developers.binance.com/docs/binance-spot-api-docs) | no fill ever arrives: no exit is placed, the same coin can be bought again | user data subscription of the WebSocket API | 2 |
-| R2 | `TradingClientSettings` is `@Data`: `toString()` prints the secret key and passphrase | one log line leaks the account | `@ToString.Exclude`; new `ApiCredentials` that redacts itself | 0 |
+| R2 | `TradingClientSettings` is `@Data`: `toString()` prints the secret key and passphrase | one log line leaks the account | left out of `toString` and JSON (done); a new `ApiCredentials` comes with the contract | 0, 1 |
 | R3 | user stream turns an unreadable number into `0.0` and only logs handler errors | a fill of zero, or a fill silently dropped | fail loudly: the error reaches the caller, no default numbers | 2 |
 | R4 | streams have no reconnect, gap signal or staleness check | events lost without anyone knowing; decisions on a dead price | reconnect with backoff, `Disconnected`/`Resynced` events, watchdog; the caller re-reads orders after a resync | 1-2 |
 | R5 | a timeout after sending an order says nothing about the order | a retry buys twice | a client order id is mandatory; `OutcomeUnknownException`; look the order up before any retry; no automatic retry of writes | 1 |
@@ -93,7 +93,7 @@ Signing differs (HMAC-SHA256 hex or base64, SHA512, passphrase); each adapter co
 
 Each stage is one or more `feat/TREX-<n>` branches, ends green in CI, and can be released without the later ones.
 
-**Stage 0 - safety of what exists.** R2; version `0.2.0-SNAPSHOT`; CI runs `mvn verify`; README no longer promises what is missing (it names Coinbase). No release to Maven Central before stage 3 (`release.yml` publishes on every GitHub release).
+**Stage 0 - safety of what exists (done).** R2; version `0.2.0-SNAPSHOT`; test runner pinned and CI runs `mvn verify`; README no longer promises what is missing. No release to Maven Central before stage 3 (`release.yml` publishes on every GitHub release).
 
 **Stage 1 - exchange-independent core.** Contract, exceptions, transport, rounding helpers, `simulator` (partial fills, rejects, duplicate and late events, disconnects), contract test suite published as a test jar.
 Done when: the simulator passes the whole suite.

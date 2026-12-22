@@ -6,7 +6,7 @@
 
   <groupId>com.meaivision</groupId>
   <artifactId>crypto-trading-sdk</artifactId>
-  <version>0.1.1-SNAPSHOT</version>
+  <version>0.2.0-SNAPSHOT</version>
   <packaging>pom</packaging>
 
   <name>Crypto Trading SDK</name>
@@ -23,6 +23,7 @@
     <lombok.version>1.18.40</lombok.version>
     <mapstruct.version>1.6.3</mapstruct.version>
     <junit-jupiter-api.version>5.11.4</junit-jupiter-api.version>
+    <maven-surefire-plugin.version>3.5.2</maven-surefire-plugin.version>
   </properties>
 
   <modules>
@@ -56,6 +57,12 @@
   <build>
     <pluginManagement>
       <plugins>
+        <!-- pinned: the version Maven picks by itself is too old to find JUnit 5 tests -->
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-surefire-plugin</artifactId>
+          <version>${maven-surefire-plugin.version}</version>
+        </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>

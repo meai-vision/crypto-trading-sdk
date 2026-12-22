@@ -24,18 +24,21 @@
 
 ## 🚀 Overview
 
-**Crypto Trading SDK** allows developers to easily connect to multiple cryptocurrency exchanges through a single,
-unified interface. Designed with performance and reliability in mind, it simplifies the complexity of managing API keys,
-order execution.
+**Crypto Trading SDK** is a Java library for connecting to cryptocurrency exchanges. The goal is one interface for
+every supported exchange; today most of it exists for Binance only (table below). The plan for unified spot trading:
+[docs/SPOT-TRADING-PLAN.md](docs/SPOT-TRADING-PLAN.md).
 
 Whether you are building an AI-driven trading bot, a portfolio tracker, or an arbitrage tool, this SDK provides the
 building blocks you need.
 
-## ✨ Key Features
+## ✨ What works today
 
-* **Unified API:** Connect to Binance, WhiteBIT, Coinbase, and Bybit using the same methods.
-* **Error Handling:** Robust normalization of errors across different exchanges.
-* **AI-Ready:** Optimized data structures for feeding into ML models (perfect for `meai-vision` projects).
+| Exchange | Balances | Spot orders | Futures | Streams |
+|---|---|---|---|---|
+| Binance | wallet totals | create, cancel | yes | market data; the order event stream no longer works (Binance retired its listen key) |
+| Bybit, OKX, WhiteBIT | wallet totals | no | no | no |
+
+There is no other exchange module yet.
 
 ## 📋 Prerequisites
 
@@ -58,7 +61,7 @@ You can include the SDK in any standard Java application using Maven or Gradle.
     <dependency>
         <groupId>com.meaivision.crypto-trading-sdk</groupId>
         <artifactId>api</artifactId>
-        <version>0.1.1-SNAPSHOT</version>
+        <version>0.2.0-SNAPSHOT</version>
     </dependency>
     ```
 3. Reload/resync maven in your project.
