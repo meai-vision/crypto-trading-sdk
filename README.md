@@ -40,11 +40,11 @@ building blocks you need.
 
 There is no other exchange module yet.
 
-## Unified spot trading (new, no exchange adapter yet)
+## Unified spot trading (new)
 
 `base` holds one contract for spot trading (`com.meaivision.trading.base.spot`) and the `simulator` module is its
 first implementation: an exchange in memory, for testing a program without network or money. Adapters for real
-exchanges will implement the same interfaces, so the program does not change.
+exchanges implement the same interfaces, so the program does not change.
 
 ```java
 SimulatedExchange exchange = new SimulatedExchange();
@@ -70,6 +70,44 @@ What a program on this contract must do:
 - Ask `capabilities()` before relying on a stop: not every exchange can hold one.
 
 The `base` test jar carries `SpotExchangeContract`, the tests every implementation must pass.
+
+### Binance spot (round trip passed on the test network, not used by a program yet)
+
+`binance` module, package `com.meaivision.trading.binance.spot`. It does not use the older Binance classes.
+
+```java
+// Environment.TEST is Binance's test network, with play money
+try (SpotExchange exchange =
+    BinanceSpotExchange.open(Environment.TEST, new ApiCredentials(apiKey, secretKey, null))) {
+  exchange.events().subscribe(listener); // wait for Resynced before placing orders
+  exchange.orders().place(order);
+}
+```
+
+`BinanceSpotExchange.openPublic(...)` gives trading rules and server time without keys.
+
+To check the adapter against the test network, create an HMAC key at <https://testnet.binance.vision> and keep it
+in a file outside the repository, readable only by you (never a key of a real account):
+
+```bash
+# ~/.config/tradex/binance-testnet.env
+BINANCE_TESTNET_API_KEY=
+BINANCE_TESTNET_SECRET_KEY=
+```
+
+Checks that place nothing: signed reads and the event stream, validation of the parameters of each kind of order
+(`/api/v3/order/test`), and the stream coming back after a cut and after silence (over a minute):
+
+```bash
+set -a && . ~/.config/tradex/binance-testnet.env && set +a && mvn verify -Dtest='BinanceTestnet*CheckTest,BinanceTestnetAccountTest,BinanceTestnetStreamTest' -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+Round trip (places orders, so it also needs `BINANCE_TESTNET_ORDERS=true`): it buys and sells a little BTC with play
+money and leaves no open order when it passes.
+
+```bash
+set -a && . ~/.config/tradex/binance-testnet.env && set +a && BINANCE_TESTNET_ORDERS=true mvn verify -Dtest=BinanceTestnetTest -Dsurefire.failIfNoSpecifiedTests=false
+```
 
 ## 📋 Prerequisites
 

@@ -1,6 +1,6 @@
 # Unified spot trading: staged plan for all exchanges (TREX-1)
 
-Status: stages 0 and 1 are done; no exchange adapter is built. The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
+Status: stages 0, 1 and 2 are done; the Binance adapter passed its round trip on the testnet on 2026-12-22 (see stage 2 for what that does not cover). The plan was written against `main` at `f26f692`. Exchange facts were looked up on 2026-12-22; "not verified" means exactly that.
 
 ## Goal
 
@@ -37,6 +37,9 @@ Each can lose money, leave a position without an exit, or leak a key.
 | R14 | Bybit, OKX, WhiteBIT services read the body without checking the HTTP status | an error page can read as an empty balance | the shared transport checks status and error codes | 1 |
 | R15 | a symbol can be halted or delisted | orders rejected, position stuck | `InstrumentRules.status` | 1 |
 | R17 | when a take fills in part, the exchange withdraws the whole stop | the rest of the position has no stop | the caller places a new stop for what is left after any partial fill; the simulator behaves the same | caller |
+| R18 | an exchange accepts a client id again once its order is closed | a resend after a lost answer buys twice | never resend before `find` answered; the simulator accepts reused ids too | caller |
+| R19 | a 429 for too many orders pauses every call of the adapter for `Retry-After` | cancels and exits wait as well | stay far below the order limit; a separate limiter for orders if a program gets near it | 3 |
+| R20 | reading history can spend the minute's request weight | an exit waits up to a minute | Binance ids of past orders are read a thousand at a time (done) | 2 |
 | R16 | rebuilding a `-SNAPSHOT` replaces the jar in `~/.m2` under programs running from it | a running program fails on the next class it loads | work under a new version, `0.2.0-SNAPSHOT`; programs run from their own copy of the jars | 0 |
 
 ## Design: one contract, one adapter per exchange
@@ -105,6 +108,25 @@ Each adapter must also: turn error codes meaning "execution unknown" into `Outco
 
 **Stage 2 - Binance, the reference adapter.** In this order, each step useful and harmless on its own: public (instruments, time) -> signed reads (balances, open orders, fills) -> `testOrder` -> place, cancel, query -> event stream -> OCO.
 Done when: the contract suite passes on recorded responses, and on testnet a buy is placed, filled, reported and protected, and survives a forced disconnect.
+
+State (TREX-3): built. The contract suite passes against a fake written from Binance's documentation (not recorded responses, which need an account); signing matches the documented example; public calls and the WebSocket were run against the testnet. `testOrder` is used by the testnet check only, not by the adapter. `BinanceTestnetTest` places orders, opt-in by `BINANCE_TESTNET_ORDERS=true` (see the README). Checks that place nothing passed on the testnet on 2026-12-22:
+
+- the signature, account, `myTrades`, open orders and the user data stream subscription are accepted;
+- `/api/v3/order/test` accepts the parameters of market, limit and all four conditional types on both sides, and refuses an order below the minimum;
+- the stream resubscribes after the socket is closed from our side, and after 60 s of silence.
+
+First order run on the testnet (2026-12-22):
+
+- a limit buy rested and was cancelled, a conditional buy waited and did lock funds, a market buy filled, events came with the expected fields;
+- the fee of a buy was taken from the bought coin (0.00034 bought, 0.00033966 received);
+- the pair was accepted, and cancelling one half cancelled both (status `CANCELED`);
+- **defect found and fixed:** the answer to cancelling half of a pair has no order at its top, so the adapter reported an unknown outcome although the cancellation had worked. The documentation does not describe this answer; the adapter now reads the order back. The fake had answered with a single order. Check this on every exchange that follows.
+
+Second run, after the fix: passed to its end. The market sell filled, `myTrades` with a start time alone returned both trades, no order was left open.
+
+Not covered, and left to stage 3: a take or a stop actually triggering and filling, partial fills, a disconnect while an order is in flight, reading more than one page of history, the rate limits. The contract suite still runs against the fake, not against recorded responses.
+
+`Capabilities` holds for the exchange as a whole; a symbol that does not allow stops or OCO rejects the order.
 
 **Stage 3 - first real consumer.** A program runs on testnet for several days on stage 2. What it finds is fixed here before anything is copied to seven more adapters.
 

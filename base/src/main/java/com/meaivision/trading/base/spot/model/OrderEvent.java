@@ -15,6 +15,9 @@ public sealed interface OrderEvent {
   /** Events may be lost from now on. */
   record Disconnected(String reason) implements OrderEvent {}
 
-  /** Events flow again. What happened meanwhile must be read from the exchange. */
+  /**
+   * Events flow from now on: the first thing every subscriber hears, and said again after every
+   * interruption. What happened before must be read from the exchange.
+   */
   record Resynced() implements OrderEvent {}
 }

@@ -21,6 +21,7 @@ import com.meaivision.trading.base.spot.model.Side;
 import com.meaivision.trading.base.spot.model.SpotOrderStatus;
 import com.meaivision.trading.base.spot.model.SpotOrderType;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -145,7 +146,7 @@ final class MatchingBook implements SpotOrders, ProtectiveOrders {
       lock(holding);
     }
     lastOrderId++;
-    orders.put(request.clientOrderId(), holding);
+    add(holding);
     events.publish(new OrderEvent.OrderUpdated(holding.snapshot()));
     if (!request.isConditional()) {
       executeIfCrossing(holding);
@@ -159,7 +160,9 @@ final class MatchingBook implements SpotOrders, ProtectiveOrders {
     if (rejection != null) {
       throw new OrderRejectedException(rejection);
     }
-    if (orders.containsKey(request.clientOrderId())) {
+    Holding before = orders.get(request.clientOrderId());
+    if (before != null && before.isOpen()) {
+      // like real exchanges, an id is taken only while its order is open
       throw new DuplicateOrderException("Order " + request.clientOrderId() + " exists");
     }
     market.rules(request.instrument()).check(request);
@@ -199,10 +202,16 @@ final class MatchingBook implements SpotOrders, ProtectiveOrders {
     takeHolding.pair = stopHolding;
     stopHolding.pair = takeHolding;
     for (Holding holding : List.of(takeHolding, stopHolding)) {
-      orders.put(holding.request.clientOrderId(), holding);
+      add(holding);
       events.publish(new OrderEvent.OrderUpdated(holding.snapshot()));
     }
     return List.of(takeHolding.snapshot(), stopHolding.snapshot());
+  }
+
+  /** The newest order of an id takes the older one's place, at the end of the queue. */
+  private void add(Holding holding) {
+    orders.remove(holding.request.clientOrderId());
+    orders.put(holding.request.clientOrderId(), holding);
   }
 
   private void triggerIfReached(Holding holding, BigDecimal price) {
@@ -258,7 +267,9 @@ final class MatchingBook implements SpotOrders, ProtectiveOrders {
     BigDecimal brought = buying ? quantity : value;
     BigDecimal fee = brought.multiply(rate);
     ledger.credit(received, brought.subtract(fee));
-    holding.add(quantity, market.serverTime());
+    // one reading of the clock: the order and its fill must agree on when
+    Instant now = market.serverTime();
+    holding.add(quantity, now);
     Fill fill =
         new Fill(
             instrument,
@@ -270,7 +281,7 @@ final class MatchingBook implements SpotOrders, ProtectiveOrders {
             quantity,
             fee,
             received,
-            market.serverTime());
+            now);
     ledger.record(fill);
     events.publish(new OrderEvent.Filled(fill, holding.snapshot()));
   }

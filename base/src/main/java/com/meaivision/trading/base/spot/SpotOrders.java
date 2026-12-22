@@ -9,7 +9,12 @@ import java.util.Optional;
 
 /**
  * Placing and withdrawing orders. Nothing here is retried by the SDK: a repeated request can trade
- * twice. After an {@code OutcomeUnknownException}, {@link #find} tells what happened.
+ * twice.
+ *
+ * <p>An exchange refuses a second order under a client id only while the first one is open; once it
+ * filled or was cancelled, the same id buys again. So after an {@code OutcomeUnknownException}
+ * never send again before {@link #find} answered; an empty answer right after the failure is not
+ * yet proof, ask again a few seconds later.
  */
 public interface SpotOrders {
 

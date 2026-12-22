@@ -75,6 +75,16 @@ class SimulatedFailuresTest {
   }
 
   @Test
+  void theIdOfAFilledOrderBuysAgain() {
+    NewOrder order = buy("1", "100");
+    exchange.orders().place(order);
+
+    exchange.orders().place(order);
+
+    assertEquals(2, exchange.account().fills(BTC, Instant.EPOCH).size());
+  }
+
+  @Test
   void whatHappensWhileDisconnectedMustBeReadBack() {
     listen(event -> {});
     exchange.orders().place(buy("1", "90"));
@@ -208,7 +218,7 @@ class SimulatedFailuresTest {
 
     exchange.orders().place(buy("1", "90"));
 
-    assertEquals(1, failures.size());
+    assertEquals(2, failures.size(), "told of the first event and of the order");
   }
 
   @Test
@@ -255,7 +265,7 @@ class SimulatedFailuresTest {
     exchange.orders().place(buy("1", "90"));
     exchange.orders().place(buy("1", "90"));
 
-    assertEquals(2, events.size());
+    assertEquals(3, events.size(), "the first event and both orders");
     assertEquals(2, exchange.orders().open(BTC).size());
   }
 }
