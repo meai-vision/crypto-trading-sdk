@@ -86,14 +86,27 @@ try (SpotExchange exchange =
 
 `BinanceSpotExchange.openPublic(...)` gives trading rules and server time without keys.
 
-To check the adapter against the test network, create a key at <https://testnet.binance.vision> and run, with the
-key and secret in `BINANCE_TESTNET_API_KEY` and `BINANCE_TESTNET_SECRET_KEY`:
+To check the adapter against the test network, create an HMAC key at <https://testnet.binance.vision> and keep it
+in a file outside the repository, readable only by you (never a key of a real account):
 
 ```bash
-mvn verify -Dtest=BinanceTestnetTest -Dsurefire.failIfNoSpecifiedTests=false
+# ~/.config/tradex/binance-testnet.env
+BINANCE_TESTNET_API_KEY=
+BINANCE_TESTNET_SECRET_KEY=
 ```
 
-It buys and sells a little BTC with play money and leaves no open order when it passes.
+Read-only check (signed reads and the event stream; places nothing):
+
+```bash
+set -a && . ~/.config/tradex/binance-testnet.env && set +a && mvn verify -Dtest=BinanceTestnetAccountTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+Round trip (places orders, so it also needs `BINANCE_TESTNET_ORDERS=true`): it buys and sells a little BTC with play
+money and leaves no open order when it passes.
+
+```bash
+set -a && . ~/.config/tradex/binance-testnet.env && set +a && BINANCE_TESTNET_ORDERS=true mvn verify -Dtest=BinanceTestnetTest -Dsurefire.failIfNoSpecifiedTests=false
+```
 
 ## 📋 Prerequisites
 
