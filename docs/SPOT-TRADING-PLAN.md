@@ -109,9 +109,9 @@ Each adapter must also: turn error codes meaning "execution unknown" into `Outco
 **Stage 2 - Binance, the reference adapter.** In this order, each step useful and harmless on its own: public (instruments, time) -> signed reads (balances, open orders, fills) -> `testOrder` -> place, cancel, query -> event stream -> OCO.
 Done when: the contract suite passes on recorded responses, and on testnet a buy is placed, filled, reported and protected, and survives a forced disconnect.
 
-State (TREX-3): built. The contract suite passes against a fake written from Binance's documentation (not recorded responses, which need an account); signing matches the documented example; public calls and the WebSocket were run against the testnet. `testOrder` was not added. To finish the stage, run `BinanceTestnetAccountTest` (read-only), then `BinanceTestnetTest` (places orders, opt-in by `BINANCE_TESTNET_ORDERS=true`; see the README) and a forced disconnect. The testnet run has to confirm:
+State (TREX-3): built. The contract suite passes against a fake written from Binance's documentation (not recorded responses, which need an account); signing matches the documented example; public calls and the WebSocket were run against the testnet. `testOrder` was not added. To finish the stage, run `BinanceTestnetAccountTest` (read-only), then `BinanceTestnetTest` (places orders, opt-in by `BINANCE_TESTNET_ORDERS=true`; see the README) and a forced disconnect. The read-only check passed on the testnet on 2026-12-22: the signature, account, `myTrades`, open orders and the user data stream subscription are accepted. The order run has to confirm:
 
-- signed requests and order parameters are accepted, and events have the documented fields;
+- order parameters are accepted, and events have the documented fields;
 - whether a waiting conditional order locks funds (`Capabilities` says it does);
 - how the withdrawn half of a pair ends (cancelled or expired);
 - that `myTrades` with a start time alone returns everything since then.
