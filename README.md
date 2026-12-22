@@ -40,6 +40,37 @@ building blocks you need.
 
 There is no other exchange module yet.
 
+## Unified spot trading (new, no exchange adapter yet)
+
+`base` holds one contract for spot trading (`com.meaivision.trading.base.spot`) and the `simulator` module is its
+first implementation: an exchange in memory, for testing a program without network or money. Adapters for real
+exchanges will implement the same interfaces, so the program does not change.
+
+```java
+SimulatedExchange exchange = new SimulatedExchange();
+Instrument btc = new Instrument("BTC", "USDT");
+exchange.list(new InstrumentRules(btc, new BigDecimal("0.01"), new BigDecimal("0.00001"),
+    new BigDecimal("0.00001"), new BigDecimal("5"), TradingStatus.TRADING));
+exchange.deposit("USDT", new BigDecimal("100"));
+exchange.trade(btc, new BigDecimal("50000"), BigDecimal.ONE);
+
+// buy when the price falls to 47500
+exchange.orders().place(
+    NewOrder.market(btc, Side.BUY, new BigDecimal("0.0004"), ClientOrderId.random())
+        .when(new Trigger(new BigDecimal("47500"), Trigger.Direction.FALLS_TO)));
+```
+
+What a program on this contract must do:
+
+- Give every order its own `ClientOrderId`. After an `OutcomeUnknownException` look the order up by it; never send
+  again without looking.
+- Treat fills as possibly repeated (same `tradeId`) and, after a `Resynced` event, read orders and fills back.
+- Sell what the balance holds: a fee taken in the bought coin leaves less than was bought.
+- Size a buy above `InstrumentRules.minSellableQuantity` at the price it would be given up at.
+- Ask `capabilities()` before relying on a stop: not every exchange can hold one.
+
+The `base` test jar carries `SpotExchangeContract`, the tests every implementation must pass.
+
 ## 📋 Prerequisites
 
 Before you begin, ensure you have met the following requirements:

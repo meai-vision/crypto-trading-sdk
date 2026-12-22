@@ -28,6 +28,7 @@
 
   <modules>
     <module>base</module>
+    <module>simulator</module>
     <module>binance</module>
     <module>api</module>
     <module>bybit</module>
