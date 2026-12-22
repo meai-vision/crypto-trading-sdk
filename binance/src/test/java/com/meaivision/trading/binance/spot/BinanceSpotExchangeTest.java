@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.meaivision.trading.base.spot.OrderEventListener;
+import com.meaivision.trading.base.spot.contract.SpotRoundTrip;
 import com.meaivision.trading.base.spot.exception.AuthenticationException;
 import com.meaivision.trading.base.spot.exception.ExchangeUnavailableException;
 import com.meaivision.trading.base.spot.exception.OrderRejectedException;
@@ -164,7 +165,7 @@ class BinanceSpotExchangeTest {
 
     assertThrows(ExchangeUnavailableException.class, () -> exchange.orders().place(buy("1", "90")));
 
-    assertEquals("GET /api/v3/time", binance.calls.getLast());
+    assertEquals("GET /api/v3/time", binance.calls().getLast());
   }
 
   @Test
@@ -190,7 +191,7 @@ class BinanceSpotExchangeTest {
   void theTestnetRoundTripWorks() {
     List<String> report = new ArrayList<>();
 
-    new BinanceRoundTrip(exchange, BTC, report::add).run(new BigDecimal("100"));
+    new SpotRoundTrip(exchange, BTC, report::add).run(new BigDecimal("100"));
 
     assertTrue(report.getLast().startsWith("done"), report::toString);
   }
@@ -230,6 +231,6 @@ class BinanceSpotExchangeTest {
   }
 
   private long calls(String call) {
-    return binance.calls.stream().filter(call::equals).count();
+    return binance.calls().stream().filter(call::equals).count();
   }
 }

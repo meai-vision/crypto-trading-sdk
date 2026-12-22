@@ -1,4 +1,4 @@
-package com.meaivision.trading.binance.spot;
+package com.meaivision.trading.base.spot.contract;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.meaivision.trading.base.spot.OrderEventListener;
 import com.meaivision.trading.base.spot.ProtectiveOrders;
 import com.meaivision.trading.base.spot.SpotExchange;
+import com.meaivision.trading.base.spot.exception.NotSupportedException;
 import com.meaivision.trading.base.spot.model.ClientOrderId;
 import com.meaivision.trading.base.spot.model.Fill;
 import com.meaivision.trading.base.spot.model.Instrument;
@@ -27,10 +28,10 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
- * Everything a program does with an account, once: rest and cancel, buy, protect, sell. It runs
- * against the fake in every build and against Binance's test network on request.
+ * Everything a program does with an account, once: rest and cancel, buy, protect, sell. Each
+ * adapter runs it against its fake in every build and against its test network on request.
  */
-final class BinanceRoundTrip {
+public final class SpotRoundTrip {
 
   private static final Duration PATIENCE = Duration.ofSeconds(15);
 
@@ -40,7 +41,7 @@ final class BinanceRoundTrip {
   private final List<OrderEvent> events = new CopyOnWriteArrayList<>();
   private final List<Throwable> failures = new CopyOnWriteArrayList<>();
 
-  BinanceRoundTrip(SpotExchange exchange, Instrument instrument, Consumer<String> report) {
+  public SpotRoundTrip(SpotExchange exchange, Instrument instrument, Consumer<String> report) {
     this.exchange = exchange;
     this.instrument = instrument;
     this.report = report;
@@ -49,7 +50,7 @@ final class BinanceRoundTrip {
   /**
    * @param price about what the market trades at
    */
-  void run(BigDecimal price) {
+  public void run(BigDecimal price) {
     listen();
     Instant start = exchange.instruments().serverTime().minusSeconds(60);
     InstrumentRules rules = exchange.instruments().rules(instrument);
@@ -60,9 +61,22 @@ final class BinanceRoundTrip {
         rules.minSellableQuantity(times(price, "0.8")).multiply(BigDecimal.valueOf(2));
 
     restAndCancel(quantity, below);
-    conditionalBuy(quantity, below);
-    BigDecimal held = rules.roundQuantityDown(buy(quantity));
-    protectAndWithdraw(held, above, below);
+    boolean waits = exchange.capabilities().conditionalMarket();
+    if (waits) {
+      try {
+        conditionalBuy(quantity, below);
+      } catch (NotSupportedException e) {
+        report.accept("no purchase on a fall here: " + e.getMessage());
+      }
+    }
+    BigDecimal held =
+        rules.roundQuantityDown(
+            buy(quantity, rules.roundPrice(times(price, "1.01"), RoundingMode.UP)));
+    if (exchange.protection().isPresent()) {
+      protectAndWithdraw(held, above, below);
+    } else if (waits) {
+      stopAndWithdraw(held, below);
+    }
     NewOrder sale = NewOrder.market(instrument, Side.SELL, held, ClientOrderId.random());
     exchange.orders().place(sale);
     await("the sale is reported", () -> fillOf(sale.clientOrderId()) != null);
@@ -118,21 +132,37 @@ final class BinanceRoundTrip {
   }
 
   /** Buys at the market and returns what the account received. */
-  private BigDecimal buy(BigDecimal quantity) {
+  /** At market, or where that cannot be asked for in coins, at a price sure to be met at once. */
+  private BigDecimal buy(BigDecimal quantity, BigDecimal ceiling) {
     NewOrder order = NewOrder.market(instrument, Side.BUY, quantity, ClientOrderId.random());
-    exchange.orders().place(order);
-    await(
-        "the whole buy is reported",
-        () -> reportedAs(order.clientOrderId(), SpotOrderStatus.FILLED));
+    try {
+      exchange.orders().place(order);
+    } catch (NotSupportedException e) {
+      order = NewOrder.limit(instrument, Side.BUY, quantity, ceiling, ClientOrderId.random());
+      exchange.orders().place(order);
+    }
+    ClientOrderId bought = order.clientOrderId();
+    await("the whole buy is reported", () -> reportedAs(bought, SpotOrderStatus.FILLED));
     BigDecimal received =
         events.stream()
             .filter(event -> event instanceof OrderEvent.Filled)
             .map(event -> ((OrderEvent.Filled) event).fill())
-            .filter(fill -> fill.clientOrderId().equals(order.clientOrderId()))
+            .filter(fill -> fill.clientOrderId().equals(bought))
             .map(Fill::netQuantity)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
     report.accept("bought " + quantity + ", received " + received);
     return received;
+  }
+
+  /** Where there is no pair, a stop alone: the most a program can rest there. */
+  private void stopAndWithdraw(BigDecimal quantity, BigDecimal stop) {
+    NewOrder order =
+        NewOrder.market(instrument, Side.SELL, quantity, ClientOrderId.random())
+            .when(new Trigger(stop, Trigger.Direction.FALLS_TO));
+    exchange.orders().place(order);
+    assertTrue(now(order.clientOrderId()).status().isOpen());
+    exchange.orders().cancel(instrument, order.clientOrderId());
+    assertFalse(now(order.clientOrderId()).status().isOpen());
   }
 
   private void protectAndWithdraw(BigDecimal quantity, BigDecimal take, BigDecimal stop) {
@@ -163,7 +193,7 @@ final class BinanceRoundTrip {
 
   private boolean reportedAs(ClientOrderId id, SpotOrderStatus status) {
     return events.stream()
-        .map(BinanceRoundTrip::orderOf)
+        .map(SpotRoundTrip::orderOf)
         .anyMatch(
             order -> order != null && order.clientOrderId().equals(id) && order.status() == status);
   }

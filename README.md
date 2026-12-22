@@ -24,21 +24,30 @@
 
 ## 🚀 Overview
 
-**Crypto Trading SDK** is a Java library for connecting to cryptocurrency exchanges. The goal is one interface for
-every supported exchange; today most of it exists for Binance only (table below). The plan for unified spot trading:
-[docs/SPOT-TRADING-PLAN.md](docs/SPOT-TRADING-PLAN.md).
+**Crypto Trading SDK** is a Java library for connecting to cryptocurrency exchanges through one interface. Spot
+trading is unified for eight exchanges; only Binance has been run against an account, and only on its test network.
+The plan and the state of each exchange: [docs/SPOT-TRADING-PLAN.md](docs/SPOT-TRADING-PLAN.md).
 
 Whether you are building an AI-driven trading bot, a portfolio tracker, or an arbitrage tool, this SDK provides the
 building blocks you need.
 
 ## ✨ What works today
 
-| Exchange | Balances | Spot orders | Futures | Streams |
-|---|---|---|---|---|
-| Binance | wallet totals | create, cancel | yes | market data; the order event stream no longer works (Binance retired its listen key) |
-| Bybit, OKX, WhiteBIT | wallet totals | no | no | no |
+Unified spot trading: instruments, balances, past trades, limit orders, order events.
 
-There is no other exchange module yet.
+| Exchange | Market buy in coins | Stop on the exchange | Take and stop as a pair | Test environment | Run with an account |
+|---|---|---|---|---|---|
+| Binance | yes | yes | yes | testnet | yes, testnet |
+| Bybit | yes | yes | no | testnet | no |
+| OKX | yes | yes | no | demo | no |
+| WhiteBIT | yes | yes, as a stop only | no | **none** | no |
+| KuCoin | yes | no | no | **none** | no |
+| MEXC | yes | no | no | **none** | no |
+| Gate | **no** | no | no | testnet | no |
+| Bitget | **no** | no | no | **none here** | no |
+
+Outside the unified contract: Binance futures, wallet and market data; wallet balances of Bybit, OKX and WhiteBIT.
+The older Binance order event stream no longer works (Binance retired its listen key).
 
 ## Unified spot trading (new)
 
@@ -122,6 +131,71 @@ soak/run.sh trade   # places orders with play money; Ctrl+C sells what is held a
 The journal is `~/.local/share/tradex/soak/journal.jsonl`; a `soak.yml` next to it replaces the defaults of
 [`soak.yml`](soak/src/main/resources/soak.yml). A restart first sells what an interrupted cycle left.
 A cycle's result is the money it got back less what it paid, plus the coins it kept (`left`) at the last price.
+
+### Bybit spot (not yet run with an account)
+
+`bybit` module, package `com.meaivision.trading.bybit.spot`, for a Unified Trading Account: `BybitSpotExchange.open(environment, credentials)`.
+It offers conditional orders but **no pair of a take and a stop** for coins already held: `protection()` is empty.
+
+To check it against <https://testnet.bybit.com>, keep a test key in `~/.config/tradex/bybit-testnet.env`
+(`BYBIT_TESTNET_API_KEY=` and `BYBIT_TESTNET_SECRET_KEY=`, readable only by you). Read-only:
+
+```bash
+set -a && . ~/.config/tradex/bybit-testnet.env && set +a && mvn verify -Dtest=BybitTestnetTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+With `BYBIT_TESTNET_ORDERS=true` it also places orders with play money (a round trip).
+
+### OKX spot (not yet run with an account)
+
+`okx` module, package `com.meaivision.trading.okx.spot`, for a trading account in Spot mode: `OkxSpotExchange.open(environment, credentials)`; OKX keys come with a passphrase. Global domains only.
+It offers trigger orders; `protection()` is empty.
+
+To check it in demo trading (create a demo API key there), keep it in `~/.config/tradex/okx-demo.env`
+(`OKX_DEMO_API_KEY=`, `OKX_DEMO_SECRET_KEY=`, `OKX_DEMO_PASSPHRASE=`, readable only by you). Read-only:
+
+```bash
+set -a && . ~/.config/tradex/okx-demo.env && set +a && mvn verify -Dtest=OkxDemoTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+With `OKX_DEMO_ORDERS=true` it also places orders with play money.
+
+### KuCoin spot (not yet run with an account)
+
+`kucoin` module, package `com.meaivision.trading.kucoin.spot`: `KucoinSpotExchange.open(Environment.PRODUCTION, credentials)`; KuCoin keys come with a passphrase. Money to trade must be in the "trade" account.
+
+**KuCoin has no test network**, so every call with keys touches real money. Plain orders only: conditional orders and `protection()` are not offered.
+
+### MEXC spot (not yet run with an account)
+
+`mexc` module, package `com.meaivision.trading.mexc.spot`: `MexcSpotExchange.open(Environment.PRODUCTION, credentials)`.
+
+**MEXC has no test network**, so every call with keys touches real money. Its API places no conditional orders: there is no stop on the exchange.
+
+### Bitget spot (not yet run with an account)
+
+`bitget` module, package `com.meaivision.trading.bitget.spot`, classic account: `BitgetSpotExchange.open(Environment.PRODUCTION, credentials)`.
+
+Only real money (`TEST` is refused). Market buys are not offered (Bitget sizes them in money); no conditional orders.
+
+### Gate spot (not yet run with an account)
+
+`gate` module, package `com.meaivision.trading.gate.spot`: `GateSpotExchange.open(environment, credentials)`. Market buys are not offered (Gate sizes them in money); no conditional orders.
+
+To check it against Gate's testnet, keep a test key in `~/.config/tradex/gate-testnet.env`
+(`GATE_TESTNET_API_KEY=`, `GATE_TESTNET_SECRET_KEY=`, readable only by you). Read-only:
+
+```bash
+set -a && . ~/.config/tradex/gate-testnet.env && set +a && mvn verify -Dtest=GateTestnetTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+With `GATE_TESTNET_PRICE=<about the testnet price>` it also places orders with play money.
+
+### WhiteBIT spot (not yet run with an account)
+
+`whitebit` module, package `com.meaivision.trading.whitebit.spot`: `WhitebitSpotExchange.open(Environment.PRODUCTION, credentials)`.
+
+Only real money (WhiteBIT has no test network). Conditional orders work as stops only: a sale when the price falls, a limit purchase when it rises.
 
 ## 📋 Prerequisites
 

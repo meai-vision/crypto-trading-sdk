@@ -11,6 +11,7 @@ import com.meaivision.trading.base.spot.model.ApiCredentials;
 import com.meaivision.trading.base.spot.model.Capabilities;
 import com.meaivision.trading.base.spot.model.Environment;
 import com.meaivision.trading.base.spot.model.ExchangeId;
+import com.meaivision.trading.base.transport.http.ClockKeeper;
 import com.meaivision.trading.base.transport.http.HttpTransport;
 import com.meaivision.trading.base.transport.http.JdkHttpTransport;
 import com.meaivision.trading.base.transport.http.ServerClock;
@@ -32,15 +33,13 @@ public final class BinanceSpotExchange implements SpotExchange {
   /** Binance allows 6000 a minute per address; the rest is left to whoever shares it. */
   private static final int WEIGHT_PER_MINUTE = 5000;
 
-  private static final Duration CLOCK_CHECK = Duration.ofMinutes(30);
-  private static final System.Logger LOG = System.getLogger(BinanceSpotExchange.class.getName());
-
   private final ServerClock clock = new ServerClock();
   private final Scheduler scheduler;
   private final BinanceInstruments instruments;
   private final BinanceOrders orders;
   private final BinanceAccount account;
   private final BinanceOrderEvents events;
+  private final ClockKeeper clockKeeper;
 
   private BinanceSpotExchange(
       BinanceEndpoints endpoints,
@@ -48,10 +47,11 @@ public final class BinanceSpotExchange implements SpotExchange {
       StreamConnector connector,
       Scheduler scheduler) {
     this.scheduler = scheduler;
-    BinanceErrorMapper errors = new BinanceErrorMapper(this::syncClockQuietly);
+    BinanceErrorMapper errors = new BinanceErrorMapper(this::resyncClock);
     BinanceSigner signer = credentials == null ? null : new BinanceSigner(credentials);
     BinanceApi api = new BinanceApi(transport(endpoints, signer, errors));
     this.instruments = new BinanceInstruments(api, Clock.systemUTC());
+    this.clockKeeper = new ClockKeeper(clock, instruments::serverTime, scheduler);
     this.orders = new BinanceOrders(api, clock);
     this.account = new BinanceAccount(api, orders);
     this.events =
@@ -82,12 +82,11 @@ public final class BinanceSpotExchange implements SpotExchange {
         new BinanceSpotExchange(endpoints, credentials, connector, scheduler);
     // fails at once if Binance cannot be reached, and signed calls need its time
     try {
-      exchange.clock.sync(exchange.instruments::serverTime);
+      exchange.clockKeeper.start();
     } catch (SpotException e) {
       exchange.close();
       throw e;
     }
-    exchange.keepClock();
     return exchange;
   }
 
@@ -104,21 +103,9 @@ public final class BinanceSpotExchange implements SpotExchange {
     return builder.build();
   }
 
-  private void keepClock() {
-    scheduler.schedule(
-        () -> {
-          syncClockQuietly();
-          keepClock();
-        },
-        CLOCK_CHECK);
-  }
-
-  private void syncClockQuietly() {
-    try {
-      clock.sync(instruments::serverTime);
-    } catch (SpotException e) {
-      LOG.log(System.Logger.Level.WARNING, "Cannot read Binance's time: " + e.getMessage());
-    }
+  /** The error mapper is built before the clock keeper is, hence the indirection. */
+  private void resyncClock() {
+    clockKeeper.resyncQuietly();
   }
 
   @Override

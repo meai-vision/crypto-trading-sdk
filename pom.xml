@@ -35,6 +35,10 @@
     <module>whitebit</module>
     <module>okx</module>
     <module>soak</module>
+    <module>kucoin</module>
+    <module>mexc</module>
+    <module>bitget</module>
+    <module>gate</module>
   </modules>
 
   <dependencies>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.meaivision</groupId>
+    <artifactId>crypto-trading-sdk</artifactId>
+    <version>0.2.0-SNAPSHOT</version>
+  </parent>
+
+  <groupId>com.meaivision.crypto-trading-sdk</groupId>
+  <artifactId>bitget</artifactId>
+  <packaging>jar</packaging>
+
+  <name>Crypto Trading SDK - Bitget</name>
+  <description>Bitget exchange integration for MEAI Crypto Trading SDK</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.meaivision.crypto-trading-sdk</groupId>
+      <artifactId>base</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.meaivision.crypto-trading-sdk</groupId>
+      <artifactId>base</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.meaivision.crypto-trading-sdk</groupId>
+      <artifactId>simulator</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+</project>

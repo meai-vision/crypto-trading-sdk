@@ -147,6 +147,19 @@ public final class ReconnectingStream implements AutoCloseable {
       }
 
       @Override
+      public void onBinary(byte[] data) {
+        ifCurrent(
+            () -> {
+              if (!listener.readsBinary()) {
+                drop("binary frames are not supported");
+                return;
+              }
+              heardAt = clock.instant();
+              guard(() -> listener.onBinary(data));
+            });
+      }
+
+      @Override
       public void onAlive() {
         ifCurrent(() -> heardAt = clock.instant());
       }

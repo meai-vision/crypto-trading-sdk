@@ -1,13 +1,11 @@
 package com.meaivision.trading.binance.spot;
 
-import static com.meaivision.trading.binance.spot.BinanceJson.number;
-import static com.meaivision.trading.binance.spot.BinanceJson.priceOrNone;
-import static com.meaivision.trading.binance.spot.BinanceJson.text;
+import static com.meaivision.trading.base.util.JsonFields.number;
+import static com.meaivision.trading.base.util.JsonFields.priceOrNone;
+import static com.meaivision.trading.base.util.JsonFields.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.meaivision.trading.base.spot.OrderEventListener;
-import com.meaivision.trading.base.spot.OrderEvents;
-import com.meaivision.trading.base.spot.OrderListeners;
+import com.meaivision.trading.base.spot.StreamedOrderEvents;
 import com.meaivision.trading.base.spot.model.ClientOrderId;
 import com.meaivision.trading.base.spot.model.Fill;
 import com.meaivision.trading.base.spot.model.Instrument;
@@ -15,39 +13,24 @@ import com.meaivision.trading.base.spot.model.Order;
 import com.meaivision.trading.base.spot.model.OrderEvent;
 import com.meaivision.trading.base.spot.model.Side;
 import com.meaivision.trading.base.transport.http.ServerClock;
-import com.meaivision.trading.base.transport.stream.ReconnectingStream;
 import com.meaivision.trading.base.transport.stream.Scheduler;
 import com.meaivision.trading.base.transport.stream.StreamConnection;
 import com.meaivision.trading.base.transport.stream.StreamConnector;
-import com.meaivision.trading.base.transport.stream.StreamListener;
-import com.meaivision.trading.base.transport.stream.StreamPolicy;
+import com.meaivision.trading.base.util.JsonFields;
 import com.meaivision.trading.base.util.JsonUtils;
-import java.time.Clock;
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * The account's events over Binance's WebSocket API, subscribed with a signed request. The stream
- * opens with the first subscriber. Everything but {@link #subscribe} runs on the stream's thread.
- */
-final class BinanceOrderEvents implements OrderEvents, StreamListener, AutoCloseable {
+/** The account's events over Binance's WebSocket API, subscribed with a signed request. */
+final class BinanceOrderEvents extends StreamedOrderEvents {
 
-  /** A subscription Binance never answered would leave a healthy looking, silent connection. */
-  private static final Duration CONFIRMATION = Duration.ofSeconds(10);
-
-  private final OrderListeners listeners = new OrderListeners();
   private final BinanceSigner signer;
   private final ServerClock serverClock;
   private final BinanceInstruments instruments;
   private final BinanceOrders orders;
   private final BinanceErrorMapper errors;
-  private final Scheduler scheduler;
-  private final ReconnectingStream stream;
 
-  private boolean started;
-  private boolean live;
-  private int attempt;
+  private int subscriptions;
 
   BinanceOrderEvents(
       StreamConnector connector,
@@ -57,47 +40,22 @@ final class BinanceOrderEvents implements OrderEvents, StreamListener, AutoClose
       BinanceInstruments instruments,
       BinanceOrders orders,
       BinanceErrorMapper errors) {
+    super(connector, scheduler);
     this.signer = signer;
     this.serverClock = serverClock;
     this.instruments = instruments;
     this.orders = orders;
     this.errors = errors;
-    this.scheduler = scheduler;
-    this.stream =
-        new ReconnectingStream(connector, this, StreamPolicy.DEFAULT, scheduler, Clock.systemUTC());
   }
 
   @Override
-  public Subscription subscribe(OrderEventListener listener) {
-    if (signer == null) {
-      throw new IllegalStateException("No keys were given, there are no account events");
-    }
-    Subscription subscription = listeners.add(listener);
-    scheduler.execute(() -> welcome(listener));
-    return subscription;
-  }
-
-  private void welcome(OrderEventListener listener) {
-    if (!started) {
-      started = true;
-      stream.start();
-    } else if (live) {
-      listeners.deliver(listener, new OrderEvent.Resynced());
-    }
+  protected boolean hasAccount() {
+    return signer != null;
   }
 
   @Override
-  public void onConnected(StreamConnection connection, boolean again) {
-    int mine = ++attempt;
-    live = false;
-    connection.send(subscription(mine));
-    scheduler.schedule(
-        () -> {
-          if (!live && mine == attempt) {
-            stream.reconnect("the subscription was not confirmed");
-          }
-        },
-        CONFIRMATION);
+  protected void greet(StreamConnection connection) {
+    connection.send(subscription(++subscriptions));
   }
 
   private String subscription(int id) {
@@ -127,22 +85,19 @@ final class BinanceOrderEvents implements OrderEvents, StreamListener, AutoClose
 
   private void onAnswer(JsonNode answer) {
     if (answer.path("status").asInt() == 200) {
-      live = true;
-      listeners.deliver(new OrderEvent.Resynced());
+      confirmed();
       return;
     }
     JsonNode error = answer.path("error");
-    listeners.fail(
+    refused(
         errors.map(
             false, error.path("code").asInt(), "subscription: " + error.path("msg").asText()));
-    stream.reconnect("the subscription was refused");
   }
 
   private void onEvent(JsonNode event) {
     switch (event.path("e").asText()) {
       case "executionReport" -> onExecution(event);
-      case "eventStreamTerminated", "serverShutdown" ->
-          stream.reconnect("Binance ended the stream");
+      case "eventStreamTerminated", "serverShutdown" -> reconnect("Binance ended the stream");
       default -> {
         // balances and lists: nothing the order events need
       }
@@ -154,7 +109,7 @@ final class BinanceOrderEvents implements OrderEvents, StreamListener, AutoClose
     Order order = order(event, instrument);
     orders.remember(order.exchangeOrderId(), order.clientOrderId());
     boolean traded = "TRADE".equals(text(event, "x"));
-    listeners.deliver(
+    deliver(
         traded
             ? new OrderEvent.Filled(fill(event, order), order)
             : new OrderEvent.OrderUpdated(order));
@@ -177,7 +132,7 @@ final class BinanceOrderEvents implements OrderEvents, StreamListener, AutoClose
         BinanceOrderMapper.trigger(type, side, priceOrNone(event, "P")),
         number(event, "z"),
         BinanceOrderMapper.status(text(event, "X")),
-        BinanceJson.time(event, "T"));
+        JsonFields.time(event, "T"));
   }
 
   private static Fill fill(JsonNode event, Order order) {
@@ -193,24 +148,6 @@ final class BinanceOrderEvents implements OrderEvents, StreamListener, AutoClose
         number(event, "n"),
         // no asset is named when nothing was charged
         feeAsset == null || feeAsset.isNull() ? order.instrument().quote() : feeAsset.asText(),
-        BinanceJson.time(event, "T"));
-  }
-
-  @Override
-  public void onDisconnected(String reason) {
-    if (live) {
-      live = false;
-      listeners.deliver(new OrderEvent.Disconnected(reason));
-    }
-  }
-
-  @Override
-  public void onFailure(Throwable failure) {
-    listeners.fail(failure);
-  }
-
-  @Override
-  public void close() {
-    stream.close();
+        JsonFields.time(event, "T"));
   }
 }

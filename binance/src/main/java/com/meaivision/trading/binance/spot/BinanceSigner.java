@@ -2,23 +2,17 @@ package com.meaivision.trading.binance.spot;
 
 import com.meaivision.trading.base.spot.model.ApiCredentials;
 import com.meaivision.trading.base.transport.http.ApiRequest;
+import com.meaivision.trading.base.transport.http.Hmac;
 import com.meaivision.trading.base.transport.http.QueryString;
 import com.meaivision.trading.base.transport.http.RequestSigner;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 /** Binance's HMAC SHA-256 signature, for REST calls and for WebSocket API requests. */
 final class BinanceSigner implements RequestSigner {
-
-  private static final String ALGORITHM = "HmacSHA256";
 
   /** How long after its time stamp Binance may still accept a request, in milliseconds. */
   private static final String RECEIVE_WINDOW = "5000";
@@ -55,13 +49,6 @@ final class BinanceSigner implements RequestSigner {
   }
 
   String hmac(String payload) {
-    try {
-      Mac mac = Mac.getInstance(ALGORITHM);
-      mac.init(
-          new SecretKeySpec(credentials.secretKey().getBytes(StandardCharsets.UTF_8), ALGORITHM));
-      return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
-    } catch (GeneralSecurityException e) {
-      throw new IllegalStateException("Cannot sign with " + ALGORITHM, e);
-    }
+    return Hmac.sha256Hex(credentials.secretKey(), payload);
   }
 }
